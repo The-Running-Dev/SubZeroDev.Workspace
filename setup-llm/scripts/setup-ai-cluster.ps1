@@ -209,8 +209,14 @@ function Invoke-OllamaSetup {
     }
 
     foreach ($model in $models.Chat) {
-        & (Join-Path $clusterRoot 'scripts/Test-OllamaRuntime.ps1') -Force -BaseUrl $ollamaUrl -Model $model
-        if ($LASTEXITCODE -ne 0) { throw "Ollama runtime check failed for $model." }
+        $check = Join-Path $clusterRoot 'scripts/Test-OllamaRuntime.ps1'
+        & $check -Force -BaseUrl $ollamaUrl -Model $model
+        if ($LASTEXITCODE -ne 0) {
+            # The model runner can die once (GPU "device lost") and work on the next load.
+            Write-Host "[WARN] Ollama runtime check failed for $model; retrying once." -ForegroundColor Yellow
+            & $check -Force -BaseUrl $ollamaUrl -Model $model
+        }
+        if ($LASTEXITCODE -ne 0) { throw "Ollama runtime check failed twice for $model." }
     }
 
     & $doctorScript

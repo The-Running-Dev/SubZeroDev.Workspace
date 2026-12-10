@@ -30,6 +30,9 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
         # Runs the real entry point from a throwaway copy, with ollama and docker
         # replaced by shims and the slow child checks stubbed.
         function New-SetupSandbox {
+            # The runtime check fails this many times for gemma4:e4b, then passes.
+            param([int]$RuntimeFailures = 0)
+
             $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
             $bin = Join-Path $root 'bin'
             New-Item -ItemType Directory -Path $bin, (Join-Path $root 'scripts'), (Join-Path $root 'ai-cluster/scripts'), (Join-Path $root 'ai-cluster/config') | Out-Null
@@ -43,7 +46,13 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
                 Set-Content (Join-Path $bin "$name.ps1") "Add-Content -LiteralPath '$log' -Value ('$name ' + (`$args -join ' ')); exit 0"
             }
             Set-Content (Join-Path $root 'scripts/doctor-ai-cluster.ps1') "Add-Content -LiteralPath '$log' -Value 'doctor'; exit 0"
-            Set-Content (Join-Path $root 'ai-cluster/scripts/Test-OllamaRuntime.ps1') "param([switch]`$Force, `$BaseUrl, `$Model) Add-Content -LiteralPath '$log' -Value `"runtime `$Model`"; exit 0"
+            Set-Content (Join-Path $root 'ai-cluster/scripts/Test-OllamaRuntime.ps1') @"
+param([switch]`$Force, `$BaseUrl, `$Model)
+Add-Content -LiteralPath '$log' -Value "runtime `$Model"
+`$attempts = @(Get-Content -LiteralPath '$log' | Where-Object { `$_ -eq 'runtime gemma4:e4b' }).Count
+if (`$Model -eq 'gemma4:e4b' -and `$attempts -le $RuntimeFailures) { exit 1 }
+exit 0
+"@
             Set-Content (Join-Path $root 'ai-cluster/scripts/Get-AiClusterDiagnostics.ps1') "param([switch]`$ProbeGateway, [switch]`$AsJson, `$GatewayPort) Add-Content -LiteralPath '$log' -Value 'probe'; '{`"gateway_probe`":{`"coding_route_probe`":{`"status`":`"ok`"}}}'"
 
             return [pscustomobject]@{ Root = $root; Bin = $bin; Log = $log; Env = (Join-Path $root 'ai-cluster/.env') }
@@ -63,6 +72,34 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
             finally {
                 $env:PATH = $originalPath
                 $env:OLLAMA_HOST = $originalHost
+            }
+        }
+
+        function Start-StandInServer {
+            param([int]$Port)
+
+            Start-ThreadJob -ArgumentList $port {
+                param($port)
+                $listener = [System.Net.HttpListener]::new()
+                $listener.Prefixes.Add("http://127.0.0.1:$port/")
+                $listener.Start()
+                try {
+                    while ($true) {
+                        $pending = $listener.GetContextAsync()
+                        while (-not $pending.Wait(200)) { }
+                        $context = $pending.Result
+                        $body = switch ($context.Request.Url.AbsolutePath) {
+                            '/api/version' { '{"version":"test"}' }
+                            '/api/tags' { '{"models":[{"name":"gemma4:e4b"}]}' }
+                            default { '{"data":[]}' }
+                        }
+                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
+                        $context.Response.ContentType = 'application/json'
+                        $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+                        $context.Response.Close()
+                    }
+                }
+                finally { $listener.Stop() }
             }
         }
 
@@ -108,29 +145,7 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
         (Get-Content -LiteralPath $examplePath) -replace '^GATEWAY_BIND_PORT=.*', "GATEWAY_BIND_PORT=$port" |
             Set-Content -LiteralPath $examplePath
 
-        $server = Start-ThreadJob -ArgumentList $port {
-            param($port)
-            $listener = [System.Net.HttpListener]::new()
-            $listener.Prefixes.Add("http://127.0.0.1:$port/")
-            $listener.Start()
-            try {
-                while ($true) {
-                    $pending = $listener.GetContextAsync()
-                    while (-not $pending.Wait(200)) { }
-                    $context = $pending.Result
-                    $body = switch ($context.Request.Url.AbsolutePath) {
-                        '/api/version' { '{"version":"test"}' }
-                        '/api/tags' { '{"models":[{"name":"gemma4:e4b"}]}' }
-                        default { '{"data":[]}' }
-                    }
-                    $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
-                    $context.Response.ContentType = 'application/json'
-                    $context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
-                    $context.Response.Close()
-                }
-            }
-            finally { $listener.Stop() }
-        }
+        $server = Start-StandInServer -Port $port
 
         try {
             $result = Invoke-Setup -Sandbox $sandbox -Port $port
@@ -154,6 +169,50 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
             $second = Invoke-Setup -Sandbox $sandbox -Port $port
             $second.ExitCode | Should -Be 0 -Because $second.Output
             Get-Content -LiteralPath $sandbox.Env -Raw | Should -Be $envText
+        }
+        finally {
+            Stop-Job $server
+            Remove-Job $server -Force
+        }
+    }
+
+    It 'retries a failed runtime check once and carries on' {
+        $sandbox = New-SetupSandbox -RuntimeFailures 1
+        $port = Get-FreePort
+        $examplePath = Join-Path $sandbox.Root 'ai-cluster/.env.example'
+        (Get-Content -LiteralPath $examplePath) -replace '^GATEWAY_BIND_PORT=.*', "GATEWAY_BIND_PORT=$port" |
+            Set-Content -LiteralPath $examplePath
+        $server = Start-StandInServer -Port $port
+
+        try {
+            $result = Invoke-Setup -Sandbox $sandbox -Port $port
+
+            $result.ExitCode | Should -Be 0 -Because $result.Output
+            $result.Output | Should -Match 'retrying once'
+            $calls = @(Get-Content -LiteralPath $sandbox.Log)
+            @($calls -eq 'runtime gemma4:e4b').Count | Should -Be 2
+            @($calls -eq 'runtime gemma4:12b').Count | Should -Be 1
+            $calls[-1] | Should -Be 'probe'
+        }
+        finally {
+            Stop-Job $server
+            Remove-Job $server -Force
+        }
+    }
+
+    It 'stops when the runtime check fails twice' {
+        $sandbox = New-SetupSandbox -RuntimeFailures 2
+        $port = Get-FreePort
+        $server = Start-StandInServer -Port $port
+
+        try {
+            $result = Invoke-Setup -Sandbox $sandbox -Port $port
+
+            $result.ExitCode | Should -Not -Be 0
+            $result.Output | Should -Match 'failed twice for gemma4:e4b'
+            $calls = @(Get-Content -LiteralPath $sandbox.Log)
+            @($calls -eq 'runtime gemma4:e4b').Count | Should -Be 2
+            $calls | Should -Not -Contain 'doctor'
         }
         finally {
             Stop-Job $server

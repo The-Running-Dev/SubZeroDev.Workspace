@@ -233,3 +233,9 @@ Rejected (left open, not decided):
 Reversibility: cheap.
 
 ---
+
+### 2026-12-10 — `setup-ai-cluster.ps1 -Ollama` retries a failed runtime check once
+Context: on an Intel Arc B580 with Ollama 0.40.21, the model runner intermittently died on a model's first request (`ggml_vulkan: device lost on Vulkan0`), for both chat models, and stopped the setup. A later load of the same model usually worked.
+Chosen: retry each failed runtime check once, with a `[WARN]` line; a second failure stops the setup.
+Rejected: no retry, which leaves an unattended setup to be rerun by hand; unloading models before each check, which was tried and did not prevent the crash; several retries, which would hide a model that cannot run here.
+Reversibility: cheap
