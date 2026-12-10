@@ -5,7 +5,85 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 ## Open
 <A staging area, not a home. Things noticed mid-slice that were deliberately not acted on. `/track` turns each into a GitHub issue and removes it from here. An item that is a *decision* rather than a *todo* belongs below as an entry, not in an issue.>
 
-- Local inference phases 5 (a sample consumer of the gateway) and 6 (multi-GPU, dual RTX 3090) each need a brief before they can be sliced. Phase 5 touches a downstream repository, and phase 6 changes runtime topology. Phases 1–4 follow-ups are #48 and #49.
+- Local inference phase 6 (multi-GPU, dual RTX 3090) needs a brief before it can be sliced, because it changes runtime topology. Phase 5 is now the proposed local model tool (LM1, below). Phases 1–4 follow-ups are #48 and #49.
+
+### 2026-12-10 — Write the local model tool's MCP server without the MCP SDK
+
+Context: the tool needs three MCP methods over stdio. The repository adds no
+dependency without a recorded reason, and its MCP dependency audit already
+treats mutable `npx` launch selectors as a risk.
+
+Chosen: one TypeScript file, run by the existing Node 22.18 requirement,
+implementing `initialize`, `tools/list` and `tools/call` over newline-delimited
+JSON-RPC. No package added.
+
+Rejected: `@modelcontextprotocol/sdk` (pulls a dependency tree for three methods);
+a third-party Ollama MCP server (unaudited, launched through a mutable selector,
+and typically exposes model pull/delete and arbitrary hosts); a Python server
+(the repository moved its last Python engine to Node on 2026-10-30).
+
+Reversibility: cheap — swapping in the SDK later changes one file.
+
+### 2026-12-10 — `qwen2.5-coder:14b` as the local tool's default model
+
+Context: Ben asked for Qwen. The Arc B580 has 12 GB of VRAM.
+
+Chosen: `qwen2.5-coder:14b` (about 9 GB), set by the tool's own environment
+variable, so the gateway's Gemma aliases stay unchanged. Its fit with an
+8192-token context is unmeasured; slice LM1 measures it and stops if it offloads
+to the CPU.
+
+Rejected: `qwen3-coder:30b` (about 19 GB, needs CPU offload on 12 GB); reusing
+`gemma4:12b` as the default (not what Ben asked for, though the variable allows
+it); a 7B Qwen (weaker; kept as the fallback to propose if the measurement fails).
+
+Reversibility: cheap — one environment variable at registration.
+
+### 2026-12-10 — The local model tool calls loopback Ollama directly
+
+Context: an MCP tool that calls the local model must break the MCP tool-plane
+rule (`setup-specification.md`: MCP tools get no "model routing credentials or
+private provider endpoints") one way or another. Ben chose direct Ollama.
+This narrows the 2026-10-08 rejection of "clients calling Ollama directly" for
+this tool only.
+
+Chosen: the tool calls Ollama on a loopback address, holds no key, refuses any
+other host and any `:cloud` model, and re-implements the gateway's
+no-silent-fallback rule itself. The MCP rule is narrowed to: an MCP tool may call
+loopback Ollama, and never receives a gateway, provider or cloud credential.
+
+Rejected: calling the gateway with its master key (opens every model route to a
+tool, which is what the rule forbids); a restricted gateway key for the tool alone
+(LiteLLM's scoped keys are expected to need a database the compose stack does not
+run — not verified, and it would grow the stack for one consumer).
+
+Accepted cost: the tool's requests miss the gateway's alias names and request
+logging, and Ollama has no authentication of its own — any local process can
+already call it, so the tool adds no new exposure.
+
+Reversibility: cheap — the tool is opt-in, and the narrowed rule reverts with it.
+
+### 2026-12-10 — Local model as a tool, not as a model router
+
+Context: Ben wants some requests in a Claude Code session to go to a local Qwen
+model, mixed with Sonnet in the same session.
+
+Chosen: Sonnet stays the session model and calls an opt-in MCP tool that sends
+self-contained text work to the local model and returns labelled, untrusted text.
+Contract: `design/local-model-tool.md`.
+
+Rejected:
+- Pointing `ANTHROPIC_BASE_URL` at the LiteLLM gateway and mapping some model
+  aliases to Qwen: one base URL carries every request in the session; Anthropic
+  does not support routing Claude Code to non-Claude models through a gateway;
+  it disables Remote Control; the subscription token passes through the proxy;
+  and Docker becomes a single point of failure for every session.
+- A per-subagent local model: Claude Code has no per-subagent base URL, so this
+  reduces to the router above.
+- A "Claude (local)" provider in SkyNetHR: possible per session, but cannot mix
+  within one session, and hosting or routing models is a SkyNetHR non-goal.
+
+Reversibility: cheap — nothing in the default setup changes.
 
 ### 2026-10-30 — Node/TypeScript AI settings engine
 

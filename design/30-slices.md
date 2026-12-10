@@ -16,3 +16,31 @@ Accepted by Ben on 2026-10-30. Contract: [AI settings S1](ai-settings-s1.md).
 
 Later slices remain proposed: encryption/secrets and independent key recovery,
 Desktop/ChatGPT, authored text, skills inventory, live setup and schedules.
+
+## Local model tool LM1 — proposed
+
+Contract: [local model tool](local-model-tool.md). Not accepted yet.
+
+- LM1.1 The server answers `initialize`, `tools/list` and `tools/call` over stdio
+  and lists exactly one tool, `local_ask`; tested by spawning it.
+- LM1.2 Start-up refuses a non-loopback or non-`http` Ollama URL and a `:cloud` or
+  `-cloud` model, each with a negative test.
+- LM1.3 Every file rule in the contract rejects at least one case, including a
+  `..` path, an absolute path outside the project, a junction or symbolic link
+  leading out, each denied name, a non-UTF-8 file and both size limits; an
+  allowed file is read.
+- LM1.4 Against a fake loopback Ollama: the request carries the configured model
+  and context size; the result carries the label; unreachable, missing model,
+  timeout and malformed responses each return a tool error with no fallback
+  request made.
+- LM1.5 No test run writes a file outside its temporary directory, and stderr
+  carries no prompt, file content or response.
+- LM1.6 The installer registers with `claude mcp add --scope user`, warns on an
+  existing registration, changes nothing under `-WhatIf`, and pulls only with
+  `-PullModel`; Pester tests cover each.
+- LM1.7 A live smoke, run once by hand: pull the model, register, ask through a
+  real Claude Code session, and record the `ollama ps` VRAM figure, context size
+  and response time in the local inference plan's phase 5 row.
+- LM1.8 `setup-specification.md` and `local-ai-compute-cluster.md` state the
+  narrowed MCP rule, and the local inference plan's phase 5 row describes the
+  tool.
