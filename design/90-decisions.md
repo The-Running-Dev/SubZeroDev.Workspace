@@ -7,6 +7,21 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 - Local inference phases 5 (a sample consumer of the gateway) and 6 (multi-GPU, dual RTX 3090) each need a brief before they can be sliced. Phase 5 touches a downstream repository, and phase 6 changes runtime topology. Phases 1–4 follow-ups are #48 and #49.
 
+### 2026-12-10 — `setup-ai-cluster.ps1 -Ollama` installs Ollama and downloads models
+Context: Ben asked for the local LLM setup to run end to end without manual steps. This supersedes two points of the 2026-10-08 entry *Serve Gemma 4 through Ollama behind the existing gateway*: that Ollama is a host install the operator performs, and that downloads stay explicit operator actions. The rest of that entry stands.
+Chosen:
+- An opt-in `-Ollama` switch installs Ollama (winget, brew), pulls `gemma4:12b`, `gemma4:e4b` and `embeddinggemma`, writes `.env`, verifies, starts the `ui` profile and probes the gateway. The switch is the explicit action; nothing downloads without it.
+- Embeddings go to Ollama too, so every alias works with one runtime.
+- `.env` secrets are generated, and operator values are never overwritten.
+- Health checks use `/health/liveliness`: `/health` calls every backend model.
+- No package dependency is added to this repository.
+Rejected:
+- Making this the default behaviour of `setup-ai-cluster.ps1`: a plain run, or default workstation setup, would download many gigabytes unasked.
+- Leaving embeddings on the llama.cpp port: `embeddings` would fail on an Ollama-only machine.
+- Installing Ollama on Linux: container access to a loopback-bound Ollama is not solved there, and binding wider exposes an unauthenticated service.
+- Running Ollama in compose: it would give up the host GPU path.
+Reversibility: cheap. Remove the switch; installed software and pulled models stay on the host.
+
 ### 2026-10-30 — Node/TypeScript AI settings engine
 
 Context: Ben explicitly requested removal of the AI settings Python dependency

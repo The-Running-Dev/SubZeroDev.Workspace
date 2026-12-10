@@ -8,6 +8,34 @@ description: Operator setup, smoke testing, lifecycle, and troubleshooting for t
 
 The Local AI Compute Cluster is opt-in. Default workstation setup does not download model artifacts and does not auto-enable the AI cluster.
 
+## One-Command Setup with Ollama
+
+On Windows or macOS, with Docker running:
+
+```powershell
+pwsh -File setup-llm/scripts/setup-ai-cluster.ps1 -Ollama -WhatIf
+```
+
+```powershell
+pwsh -File setup-llm/scripts/setup-ai-cluster.ps1 -Ollama
+```
+
+The first command previews. The second one:
+
+1. installs Ollama (winget or brew) if it is missing, and starts it
+2. creates `setup-llm/ai-cluster/.env`, generates the three secrets and applies the Ollama + Gemma 4 profile, including embeddings
+3. pulls `gemma4:12b`, `gemma4:e4b` and `embeddinggemma` if they are missing (many gigabytes)
+4. runs the runtime check for both chat models, then the doctor
+5. starts the compose `ui` profile (gateway on `127.0.0.1:4000`, Open WebUI on `127.0.0.1:3001`) and probes the gateway
+
+It never prompts, and it keeps any `.env` value you have set yourself, so it is safe to run again. It refuses a non-loopback `OLLAMA_HOST` and cloud tags.
+
+On Linux it does not install Ollama and stops if `ollama` is not found. A container may not reach an Ollama bound to loopback there.
+
+## Manual Setup
+
+Use these entry points for the llama.cpp path, or to set things up by hand:
+
 Use these entry points:
 
 ```powershell
@@ -24,7 +52,7 @@ pwsh -File setup-llm/scripts/doctor-ai-cluster.ps1
 
 ## Model Acquisition and Integrity
 
-Model acquisition is manual and explicit.
+For Ollama models, `-Ollama` pulls them; it runs only when you ask for it. For llama.cpp models, acquisition is manual:
 
 1. Select model artifact sources and licenses.
 2. Record model identity and hash in `setup-llm/ai-cluster/config/model-manifest.example.yaml` (or local derived manifest).
