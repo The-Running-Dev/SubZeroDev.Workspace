@@ -211,7 +211,7 @@ method's conditions and is deleted afterwards.
 
 ## S2 — P1 Arc B580 runtime stability baseline
 
-Status: todo
+Status: done
 Depends on: none
 
 Authorised by Ben on 2026-12-11 as step 1 of the execution order below.

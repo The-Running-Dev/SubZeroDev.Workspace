@@ -1,0 +1,36 @@
+// Summarise bench.mjs JSONL output per runtime, context and phase as a Markdown table.
+// node summarize.mjs results-8k.jsonl [results-16k.jsonl ...]
+import fs from 'node:fs';
+
+const rows = process.argv.slice(2).flatMap(f => fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+const rt = r => r.runtime ?? 'ollama';
+const pct = (xs, p) => { const s = xs.filter(x => x != null).sort((a, b) => a - b); return s.length ? s[Math.max(0, Math.ceil(p * s.length) - 1)] : null; };
+const sec = ms => ms == null ? '–' : (ms / 1000).toFixed(1);
+const groups = new Map();
+for (const r of rows.filter(r => r.kind === 'request')) {
+  const k = `${rt(r)}|${r.ctx}|${r.phase}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
+}
+const yesNo = xs => xs.length ? (xs.every(Boolean) ? `yes (${xs.length}/${xs.length})` : `no (${xs.filter(Boolean).length}/${xs.length})`) : '–';
+console.log('| runtime | ctx | phase | requests | ok | failed (outcome × n) | device-lost lines | latency p50 / p95 / max s | TTFT p50 s | prompt tok | gen tok/s p50 | fully on GPU |');
+console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
+for (const [k, rs] of groups) {
+  const [runtime, ctx, phase] = k.split('|');
+  const ok = rs.filter(r => r.outcome === 'success');
+  const fails = Object.entries(rs.filter(r => r.outcome !== 'success').reduce((m, r) => (m[r.outcome] = (m[r.outcome] ?? 0) + 1, m), {})).map(([o, n]) => `${o} × ${n}`).join(', ') || 'none';
+  const dl = rs.reduce((n, r) => n + (r.deviceLost ?? 0), 0);
+  const ms = rs.map(r => r.ms);
+  const same = r => rt(r) === runtime && String(r.ctx) === ctx;
+  // Ollama: /api/ps after the phase. llama-server: the offload line of every server start in the run.
+  const gpu = runtime === 'ollama'
+    ? rows.filter(p => p.kind === 'placement' && same(p) && p.phase === phase).map(p => p.fullyOnGpu)
+    : rows.filter(p => p.kind === 'server-start' && same(p)).map(p => p.fullyOnGpu);
+  console.log(`| ${runtime} | ${ctx} | ${phase} | ${rs.length} | ${ok.length} | ${fails} | ${dl} | ${sec(pct(ms, 0.5))} / ${sec(pct(ms, 0.95))} / ${sec(Math.max(...ms))} | ${sec(pct(ok.map(r => r.ttftMs), 0.5))} | ${pct(ok.map(r => r.promptTokens), 0.5) ?? '–'} | ${pct(ok.map(r => r.evalTps), 0.5) ?? '–'} | ${yesNo(gpu)} |`);
+}
+const starts = rows.filter(r => r.kind === 'server-start');
+if (starts.length) {
+  console.log('\n| runtime | ctx | server starts | not ready | after device loss | after timeout | after exit | offloaded | device |\n|---|---|---|---|---|---|---|---|---|');
+  for (const key of [...new Set(starts.map(s => `${rt(s)}|${s.ctx}`))]) {
+    const ss = starts.filter(s => `${rt(s)}|${s.ctx}` === key), [runtime, ctx] = key.split('|');
+    console.log(`| ${runtime} | ${ctx} | ${ss.length} | ${ss.filter(s => !s.ok).length} | ${ss.filter(s => s.reason === 'after-device-loss').length} | ${ss.filter(s => s.reason === 'after-timeout').length} | ${ss.filter(s => s.reason === 'after-exit').length} | ${[...new Set(ss.map(s => s.offloaded))].join(', ')} | ${[...new Set(ss.map(s => s.device))].join(', ')} |`);
+  }
+}
