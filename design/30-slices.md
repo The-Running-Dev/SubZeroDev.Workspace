@@ -16,3 +16,213 @@ Accepted by Ben on 2026-10-30. Contract: [AI settings S1](ai-settings-s1.md).
 
 Later slices remain proposed: encryption/secrets and independent key recovery,
 Desktop/ChatGPT, authored text, skills inventory, live setup and schedules.
+
+## Local model tool LM1 — proposed
+
+Contract: [local model tool](local-model-tool.md). Not accepted yet.
+Implementation is not authorised. Every count of requests below is measured by a
+fake loopback Ollama that records each request it receives.
+
+- LM1.1 **Protocol.** `@modelcontextprotocol/server` is pinned exactly and
+  locked. Spawned over stdio, the server:
+  - negotiates the protocol revision both ways (one supported, one not);
+  - refuses requests before `initialize`;
+  - accepts `notifications/initialized`, and answers `ping` during a call;
+  - lists exactly one tool;
+  - returns `-32700`, `-32600` (including for a JSON array), `-32601` and
+    `-32602` as specified;
+  - echoes string and number ids, and answers concurrent requests by id;
+  - writes only JSON-RPC lines to stdout;
+  - exits within 2 seconds of stdin closing, with a call in progress.
+- LM1.2 **Start-up and local only.** Start-up refuses each of:
+  - a non-`http` URL, a non-literal-loopback host (including `localhost`), a
+    missing port;
+  - a missing model, and a `:cloud` or `-cloud` model.
+
+  Each has a negative test. Per call:
+  - a model the fake lists with `remote_model`, with `remote_host`, or
+    without a digest gives `model-not-local`, and the fake receives the model
+    list request only;
+  - the generation request names the model as `<name>:<tag>:local`, with
+    `:latest` added to a tagless name;
+  - a 3xx answer is followed nowhere.
+
+  **No proxy.** A test starts a counting proxy, sets `HTTP_PROXY`,
+  `HTTPS_PROXY` and `NO_PROXY=`, and runs a successful call three times: with
+  no flag, with `NODE_USE_ENV_PROXY=1`, and with `--use-env-proxy`. The fake
+  Ollama receives every request, and **0 requests reach the proxy** in every
+  case. The test runs in CI on every Node version CI uses (22.18 and 24) and
+  on BEAST's. A control in the same test sends one request through the global
+  agent under `NODE_USE_ENV_PROXY=1` and confirms the proxy counts it, so the
+  test is known to detect proxying.
+
+  The server runs under Node's permission model with read access to its own
+  file and `setup-llm/node_modules` only, and a test confirms a file write and
+  a child process are both refused. The field names `remote_model` and
+  `remote_host`, and `:local`, were checked against Ollama 0.40.21
+  ([runtime checks](evidence/2026-12-11-runtime-checks.md)). Before this
+  criterion is written as code, the permission model running a type-stripped
+  entry point is checked.
+- LM1.3 **Approval metadata and client check.**
+  - `tools/list` carries `_meta["anthropic/requiresUserInteraction"]: true`,
+    only the `task` and `excerpt` inputs, `additionalProperties: false`, and
+    the explicit-invocation description.
+  - A call from a client name other than `claude-code`, or below the minimum
+    supported version, gets `unverified-client`, and 0 requests reach the
+    fake. A version at or above the minimum, verified or not, is accepted.
+  - So does a call with no `initialize`.
+- LM1.4 **Budget.** Each of these is refused whole, with 0 requests to the
+  fake:
+  - an oversized `task`;
+  - an excerpt over the combined limit;
+  - a combined overflow made only of multibyte characters;
+  - an unknown argument;
+  - a wrong type.
+
+  At exactly the limit the call goes ahead. A path in `excerpt` is sent as
+  written: a canary file it names is never opened, and its content never
+  reaches the fake.
+- LM1.5 **Live approval, on BEAST's Claude Code, interactively.** With an
+  allow rule for the tool present, and Ollama's requests counted:
+  - **Prompting modes** (`default`, `acceptEdits`, `auto`,
+    `bypassPermissions`): the prompt appears on every call; rejecting it sends
+    0 requests to Ollama; approving a call that succeeds sends exactly 2 (the
+    model list, then one generation request).
+  - **Plan mode:** a prompt, a denial, or the tool withheld. Whichever it is
+    gets recorded. A call that runs without a prompt fails.
+  - **`dontAsk`:** the call is denied without a prompt, and 0 requests reach
+    Ollama. A prompt, or a call that runs, fails.
+  - **Headless:** the results in
+    [evidence/2026-12-11-approval-probe.md](evidence/2026-12-11-approval-probe.md)
+    are repeated against the real server, with the two inconclusive cases
+    resolved.
+  - **Agent SDK:** a host whose `canUseTool` answers allow gets the call, with
+    2 requests to Ollama; one that answers deny sends 0. The client name the
+    SDK reports is recorded. SDK consent is host consent, as the contract
+    states; nothing here checks that a person saw it.
+  - **`PreToolUse` hook answering `allow`:** what it does is recorded. A call
+    that then runs without a prompt in a prompting mode fails.
+
+  A version on which every case above passes becomes a **verified version**,
+  listed in the evidence with its date. The lowest verified version becomes
+  the **minimum supported version**. A newer version stays supported but
+  unverified until this is rerun on it. Any prompting mode where a call runs
+  unprompted stops the slice: it does not ship with a weaker claim.
+- LM1.6 **Inference outcomes against the fake.** Every generation request the
+  fake receives carries `truncate: false`, `shift: false`, `think: false`,
+  `num_ctx` *C* and `num_predict` *R*. A successful call makes exactly 2
+  requests: the model list, then one generation request. Each case below
+  returns its category with the request count in the contract's *Failures*
+  table, sends no second generation request and no retry, and the next call
+  succeeds:
+  - HTTP 400 for a prompt larger than the context, mapped to
+    `input-too-large`;
+  - `done_reason` `length`;
+  - token sum reaching *C*;
+  - token-repeat HTTP 500;
+  - another HTTP 500, including the one a Vulkan device loss produces;
+  - a connection reset mid-stream;
+  - non-JSON; missing content; empty content;
+  - model missing;
+  - runtime unavailable;
+  - timeout, where the fake sees its connection closed;
+  - cancellation, where no response is sent and the fake sees its connection
+    closed;
+  - queue full (`busy`).
+
+  A success carries the label and digest, and drops any thinking text.
+- LM1.7 **Logging and files.** No test run writes a file outside its temporary
+  directory. stderr carries no task, excerpt or response text, and no
+  environment value, checked with canary strings in all four.
+- LM1.8 **Installer.** It:
+  - requires `-Model` and refuses a cloud name;
+  - refuses a Claude Code below the minimum supported version, and says
+    whether an accepted version is verified;
+  - registers with `claude mcp add --scope user`, adding no allow rule;
+  - reports Ollama's cloud setting, `OLLAMA_DEBUG` and
+    `OLLAMA_DEBUG_LOG_REQUESTS` without changing them;
+  - warns on an existing registration;
+  - changes nothing under `-WhatIf`;
+  - pulls only with `-PullModel`.
+
+  Pester tests cover each.
+- LM1.9 **Live smoke**, run once by hand with a model already installed (no
+  download unless Ben authorises one). Register the tool, ask through a real
+  session, approve once and reject once. Record:
+  - the `ollama ps` VRAM figure, context size and response time;
+  - any Vulkan `device lost` line;
+  - whether Ollama's log shows generation stopping after a timeout and after a
+    cancellation;
+  - against the installed Ollama, with no tool involved, that a request with
+    `shift: false` and a small `num_ctx` ends with `done_reason` `length`
+    when the context fills, and, if Ben agrees to create one, that `:local`
+    refuses a local alias of a cloud model. If either does not hold, the
+    contract is amended before LM1 ships;
+  - if Ben agrees, the same call with the network disconnected.
+
+  The record goes in the local inference plan's phase 5 row.
+- LM1.10 **Documentation.**
+  - `setup-specification.md` and `local-ai-compute-cluster.md` state the
+    narrowed MCP rule.
+  - The local inference plan's phase 5 row describes the tool: called only on
+    Ben's request and only after his approval, text only, and its result
+    entering Sonnet's context, later requests to Anthropic and the session
+    transcript.
+
+## Local model comparison LM2 — proposed
+
+Method: [local model evaluation](local-model-evaluation.md), *LM2*. Not
+accepted yet. Runs before LM1's default recommendation and needs no LM1 code.
+
+- LM2.1 At least three independent fixtures per workload, their rubrics, and
+  the eligibility thresholds are committed before any run, with no private
+  code. Each acceptance check rejects a known-bad answer.
+- LM2.2 The installed models, `qwen3.5:9b` and `gemma4:12b` (and
+  `gemma4:e4b` as a baseline), are measured as the method states, on the
+  installed digests. No download is needed. `qwen2.5-coder:14b` is measured
+  only if Ben authorises its download; otherwise its row reads "not
+  measured", not a guess.
+- LM2.3 Every request is classified; the harness never retries. Correctness
+  and operational reliability are reported as two separate tables. The results
+  go in a dated evidence file, with the decision log naming the default model
+  and *C*, *R* and *T* only if it meets every threshold in both, or stating
+  that no candidate qualifies and which threshold each missed.
+
+## Delegation measurement LM3 — proposed
+
+Method: [local model evaluation](local-model-evaluation.md), *LM3*. Not
+accepted yet. Needs LM2's model, and either a disposable prototype of the
+tool or LM1 merged; either needs Ben's authorisation. The prototype meets the
+method's conditions and is deleted afterwards.
+
+- LM3.1 Paths A, B and C run for every fixture of every workload, three times
+  each, in rotated order. Sonnet usage comes from the session transcripts
+  through AgentKit's `measure-session.ts`, with each token kind kept apart.
+- LM3.2 Each run's cache-weighted figure *E* is computed by the method's
+  formula, with the price ratios read from the published price page on the
+  run date and recorded beside the result.
+- LM3.3 The evidence file keeps subscription consumption, API-equivalent price
+  and measured spend in separate columns, with "not measured" where no billing
+  record exists.
+- LM3.4 The decision log records one recommendation per workload: delegate, do
+  not delegate, or inconclusive, with the per-fixture figures. If production
+  LM1 is built, its documentation names only the workloads that were
+  recommended.
+
+## Execution order
+
+Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
+authorises none of them.
+
+1. **P1, runtime stability baseline**
+   ([local-ai-proposals.md](local-ai-proposals.md#p1--arc-runtime-stability)).
+   Device losses decide whether any later measurement means anything.
+2. **LM2, comparison of the installed models.** No download needed.
+3. **P2, standalone local-first command**
+   ([local-ai-proposals.md](local-ai-proposals.md#p2--standalone-local-command)).
+4. **LM1 prototype and LM3.** A disposable prototype is enough to measure
+   delegation.
+5. **Production LM1**, only if LM2 names a default and LM3 recommends
+   delegating at least one workload.
+
+P3 to P6 stay separately scoped and are not ordered here.
