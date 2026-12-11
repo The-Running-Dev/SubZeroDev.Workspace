@@ -6,12 +6,31 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 <A staging area, not a home. Things noticed mid-slice that were deliberately not acted on. `/track` turns each into a GitHub issue and removes it from here. An item that is a *decision* rather than a *todo* belongs below as an entry, not in an issue.>
 
 - Local inference phase 6 (multi-GPU, dual RTX 3090) needs a brief before it can be sliced, because it changes runtime topology. Phase 5 is now the proposed local model tool (LM1, below). Phases 1–4 follow-ups are #48 and #49.
-- Arc runtime stability: compare Ollama Vulkan, llama.cpp SYCL and llama.cpp Vulkan on the B580 (extends #48). Scope in `design/local-ai-proposals.md` § P1.
 - Standalone local command (`Invoke-LocalAI`) sharing the tool's inference client, under its own contract. Scope in `design/local-ai-proposals.md` § P2.
 - Gateway alias independence: `coding`, `general`, `vision` and `multimodal` share one model setting (relates to #24). Scope in `design/local-ai-proposals.md` § P3.
 - Codex local profile qualification. Scope in `design/local-ai-proposals.md` § P4.
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
+
+### 2026-12-11 — P1 authorised as slice S2, Ollama first, llama.cpp only as fallback
+
+Context: Ben authorised step 1 of the execution order. The kit's slice picker
+reads only `## S<n>` headings with a `Status:` line, so the plan needed one in
+that form. P1 as proposed compares three runtimes on equal terms.
+
+Chosen: P1 becomes S2 in [30-slices.md](30-slices.md#s2--p1-arc-b580-runtime-stability-baseline),
+numbered after AI settings S1. The installed `qwen3.5:9b` on Ollama (Vulkan) is
+measured at 8K and 16K first, 32K is a datapoint only, and llama.cpp SYCL and
+Vulkan run only if neither 8K nor 16K qualifies. The existing LM sections keep
+their own format; the picker does not read them, and none is authorised.
+
+Rejected:
+- Converting every section to `## S<n>`: it would make LM1 to LM3 look
+  buildable to the picker while they remain unauthorised.
+- All three runtimes regardless of the Ollama result: Ben ordered the fallback
+  explicitly, and a passing Ollama context already answers what LM2 needs.
+
+Reversibility: cheap — a plan entry.
 
 ### 2026-12-11 — Execution order: stability, installed models, standalone command, prototype, then LM1
 
