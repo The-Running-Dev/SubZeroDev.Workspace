@@ -6,6 +6,239 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 <A staging area, not a home. Things noticed mid-slice that were deliberately not acted on. `/track` turns each into a GitHub issue and removes it from here. An item that is a *decision* rather than a *todo* belongs below as an entry, not in an issue.>
 
 - Local inference phase 6 (multi-GPU, dual RTX 3090) needs a brief before it can be sliced, because it changes runtime topology. Phase 5 is now the proposed local model tool (LM1, below). Phases 1–4 follow-ups are #48 and #49.
+- Arc runtime stability: compare Ollama Vulkan, llama.cpp SYCL and llama.cpp Vulkan on the B580 (extends #48). Scope in `design/local-ai-proposals.md` § P1.
+- Standalone local command (`Invoke-LocalAI`) sharing the tool's inference client, under its own contract. Scope in `design/local-ai-proposals.md` § P2.
+- Gateway alias independence: `coding`, `general`, `vision` and `multimodal` share one model setting (relates to #24). Scope in `design/local-ai-proposals.md` § P3.
+- Codex local profile qualification. Scope in `design/local-ai-proposals.md` § P4.
+- SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
+- BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
+
+### 2026-12-11 — Prove delegation saves Sonnet use before claiming it
+
+Context: the tool was proposed to "route some request to local qwen, instead
+of Sonnet". In delegation, Sonnet writes the excerpt into the call as output
+and reads the result on every later request, so the tool can cost more Sonnet
+tokens than it saves. Nothing has measured which.
+
+Chosen: no saving is claimed. LM3 measures Sonnet direct, Sonnet via
+`local_ask`, and a local-only request, across seven fixed workloads
+([local-model-evaluation.md](local-model-evaluation.md)). Token counts come
+from session transcripts through AgentKit's `measure-session.ts`.
+Subscription consumption, API-equivalent price and measured spend are kept
+apart. The output is a recommendation per workload.
+
+Rejected:
+- Estimating savings from token arithmetic: the cache behaviour across later
+  requests decides the result, and only a transcript shows it.
+- Using an API key to measure spend directly: paid inference is not
+  authorised, and subscription use is what Ben actually consumes.
+- Measuring inside the pilot's agentic mode: LM1 is a single request, so the
+  pilot's numbers do not describe it.
+
+Reversibility: cheap — a method, not code.
+
+### 2026-12-11 — No default model until LM2 recommends one
+
+Context: the 2026-12-10 entry made `qwen2.5-coder:14b` the default. It is not
+installed, its fit on 12 GB is unmeasured, and the pilot compared only
+`qwen3.5:9b` and `gemma4:12b`, in a different mode from LM1.
+
+Chosen: this supersedes the 2026-12-10 default. The installer requires
+`-Model`, and the server has no built-in model. LM2 compares the three
+candidates on single requests, and its recommendation is recorded here. The
+~9 GB download waits for Ben's authorisation.
+
+Rejected:
+- Keeping `qwen2.5-coder:14b` as the default: it is chosen before any
+  measurement.
+- Defaulting to `qwen3.5:9b` because it is installed: the pilot measured it
+  in an agent loop, with 14 device losses, which says little about single
+  requests.
+
+Reversibility: cheap — one environment variable.
+
+### 2026-12-11 — The tool enforces local-only itself, and reports Ollama's cloud setting
+
+Context: the 2026-12-10 entry refused non-loopback hosts and `:cloud` names.
+That misses three things:
+- `localhost` resolves through the hosts file and DNS;
+- Ollama can expose a cloud model under a local-looking name;
+- a proxy variable inherited from Claude Code's environment could redirect
+  requests.
+
+On BEAST, Ollama reports `Ollama cloud disabled: false`.
+
+Chosen:
+- **Address:** literal `127.0.0.1` or `[::1]` only.
+- **Transport:** `node:http`, which ignores proxy variables and follows no
+  redirect.
+- **Model:** a per-call check of Ollama's model list that accepts only a model
+  with a digest and no remote fields, and puts the digest in the label.
+- **Runtime:** Node's permission model, so the process cannot write files or
+  start processes.
+- **Ollama's setting:** the installer reports `OLLAMA_NO_CLOUD` and
+  `OLLAMA_DEBUG` and changes neither.
+
+Rejected:
+- Setting `OLLAMA_NO_CLOUD=1` from the installer: a permanent workstation
+  change, which is Ben's decision, and it affects the gateway too.
+- `fetch`: it honours no proxy variable today, but it follows redirects by
+  default.
+- Trusting the name check alone: it does not catch an alias.
+
+Reversibility: cheap — all inside the unimplemented server and installer.
+
+### 2026-12-11 — Input is bounded by bytes, truncation is a failure, and nothing retries
+
+Context: the 2026-12-10 design checked the excerpt against "the configured
+context" without saying how tokens were counted, and treated any answer as a
+success. The pilot showed answers cut off at the limit, "token repeat limit
+reached" aborts, and Vulkan device losses mid-request.
+
+Chosen:
+- **Budget:** `task` ≤ 2048 bytes, and `task` + `excerpt` ≤ *C* − *R* − *T*
+  bytes. This holds because the candidate tokenizers emit at most one token
+  per byte. It is checked before any request, and an input over it is refused
+  whole.
+- **Success:** only `done_reason` `stop`; `length`, or the token sum reaching
+  *C*, is `output-truncated`.
+- **Failures:** each has a category. There is no retry and no fallback.
+- **Execution:** one deadline counted from receipt; one call in flight and two
+  queued.
+- **Cancellation:** closes the Ollama request and sends no response.
+
+Rejected:
+- Counting tokens with a bundled tokenizer: it adds a dependency per model
+  family, and it is still wrong by the template overhead.
+- Ollama's `/api/tokenize`: not available on every version, and it costs a
+  request per call.
+- Truncating input to fit: the model would answer about text it never saw.
+- Retrying once on a device loss: a retry that succeeds hides a runtime
+  failure, which the Arc investigation needs to see.
+
+Accepted cost: only about a third of the context is usable for input.
+
+Reversibility: cheap — the bound can be relaxed per model once LM2 measures
+its tokens per byte.
+
+### 2026-12-11 — Use the split MCP server SDK, pinned, instead of a handwritten server (supersedes 2026-12-10)
+
+Context: the 2026-12-10 entry justified a handwritten server by "three MCP
+methods". That understated it. A correct server also handles:
+- version negotiation and request ordering;
+- `ping` and cancellation;
+- the JSON-RPC error codes;
+- id correlation across concurrent requests;
+- stdio shutdown.
+
+The entry also judged the SDK by `@modelcontextprotocol/sdk`. Its 1.32.2
+release has 17 direct dependencies (`express`, `hono`, `cors`, `jose` and
+more) for HTTP transports and OAuth that a stdio server never uses. The SDK
+now also ships split packages. `@modelcontextprotocol/server` 2.5.0 has a
+`./stdio` export and supports `_meta` on a registered tool. Its latest
+protocol revision is `2025-11-25`. Installed with `--ignore-scripts`, it
+brings four packages in total, about 15.8 MB:
+- `@modelcontextprotocol/server`;
+- `@modelcontextprotocol/core`;
+- `zod`;
+- `@opentelemetry/api` (the API only, which does nothing without an SDK
+  registered).
+
+Chosen: `@modelcontextprotocol/server`, pinned exactly in
+`setup-llm/package.json` and locked. LM1.1 still tests every protocol
+behaviour by spawning the server, because the acceptance criteria are about
+this server, not the library. Where the SDK departs from the revision, the
+test records it, and the departure is either worked around in the server or
+accepted here by name.
+
+Rejected:
+- Handwritten: it reimplements cancellation, id correlation and version
+  negotiation. Each of those is an edge case that the protocol's maintainers
+  already track, and getting one wrong is a silent bug.
+- `@modelcontextprotocol/sdk` 1.x: the HTTP and OAuth dependency tree, as
+  above.
+- A third-party Ollama MCP server: rejected on 2026-12-10, still for the same
+  reasons.
+
+Accepted cost:
+- A runtime dependency, with version churn: seven 2.x minors since April 2026.
+- `zod` comes with it.
+- Node's permission model must also allow reads of `setup-llm/node_modules`.
+
+Reversibility: cheap — LM1.1's tests stay valid if the protocol code is
+replaced either way.
+
+### 2026-12-11 — Claude Code's mandatory user interaction gates every call (corrects the entry below)
+
+Context: the entry below accepted that, "under a permission mode that skips
+prompts, or with an allow rule added for the tool, the description is the
+only guard". That was wrong. Claude Code supports
+`_meta["anthropic/requiresUserInteraction"]: true` on an MCP tool. Its
+documentation says this prompts on every call in every permission mode, ignores
+allow rules, offers no "don't ask again", and denies the call where nobody can
+answer. On BEAST's Claude Code 2.1.337, a probe server confirmed the deny side
+headless:
+- `bypassPermissions`, `default` and `dontAsk` with allow rules, and a
+  `--permission-prompt-tool` that answered allow, each denied the flagged tool;
+- the server received 0 calls for it;
+- an unflagged tool ran.
+
+See [evidence](evidence/2026-12-11-approval-probe.md). `acceptEdits` and
+`auto` were inconclusive, because Ollama failed with device loss before any
+tool was called. The interactive prompt itself is not yet observed. The Agent SDK's `canUseTool` callback can approve
+these calls without a person.
+
+Chosen:
+- **Flag:** `local_ask` carries the flag, and the description keeps the
+  explicit-request rule.
+- **Client check:** the server refuses calls from any client other than
+  `claude-code` at or above the version LM1.5 verifies, with
+  `unverified-client` and no Ollama request.
+- **Claims:** under the Agent SDK, the design claims only that the host was
+  asked. It claims nothing for an unverified client.
+- **Unattended use:** fails closed.
+
+Rejected:
+- Relying on the description alone: the earlier error.
+- Hiding the tool from unverified clients in `tools/list`: a hidden tool fails
+  silently, while a listed one returns an error that says why.
+- An elicitation request from the server to confirm: it is shown by the same
+  client, adds nothing the flag does not, and fails where elicitation is
+  unsupported.
+- A confirmation argument: set by the caller, so it proves nothing (as before).
+
+Accepted cost: the client check trusts `clientInfo`, which a client can fake.
+It guards against a client that does not support the flag, not one that lies.
+
+Reversibility: cheap — nothing is implemented.
+
+### 2026-12-11 — Pilot evidence is kept as a sanitised report; the device-loss count is corrected
+
+Context: the entry below cites "13 times across 4 `qwen3.5:9b` runs" from
+memory of the run. Recounting Ollama's server log by timestamp gave
+different figures:
+- 14 losses across those 4 runs (11 in the 3 runs that were scored);
+- 6 losses during `gemma4` benchmarks the evening before, so device loss is
+  not specific to one model.
+
+Chosen: [evidence/2026-12-11-local-first-pilot.md](evidence/2026-12-11-local-first-pilot.md)
+records, per task:
+- repository and commit, model tag and digest, quantisation, runtime and
+  driver versions, and context;
+- timings, outcome, and failure class;
+- what was not recorded, stated as missing.
+
+Raw logs, prompts and transcripts stay on BEAST, outside the repository. The
+entry below is left as written; this entry corrects its count.
+
+Rejected:
+- Editing the entry below: the log is append-only.
+- Committing raw transcripts: they hold session content that is not the
+  repository's.
+- Re-running to fill gaps: the pilot answered its question, and a new run
+  would be a different experiment.
+
+Reversibility: cheap.
 
 ### 2026-12-11 — `local_ask` is called only on Ben's request and takes a supplied excerpt
 

@@ -17,7 +17,12 @@ AgentKit retains installer validation; SkyNetHR retains runtime observability an
 
 The [proposed contract](local-model-tool.md) defines an opt-in stdio MCP tool that
 lets a Claude Code session hand text it supplies to a loopback Ollama model, only
-when Ben asks for it. The tool reads no file, and its result enters Sonnet's
-context and the session transcript like any tool result. It narrows the MCP
-tool-plane rule for this tool only: it may call loopback Ollama, and it never
-holds a gateway, provider or cloud credential. Not accepted yet.
+when Ben asks for it. Claude Code must ask him to approve every call. The tool
+refuses clients where that approval is not verified. It reads no file, and
+refuses input that would not fit rather than truncating it. It never reports a
+truncated answer as a success, and never retries or falls back. Its result
+enters Sonnet's context and the session transcript like any tool result. It
+narrows the MCP tool-plane rule for this tool only: it may call loopback Ollama,
+and it never holds a gateway, provider or cloud credential. It has no default
+model until the [model comparison](local-model-evaluation.md) recommends one.
+Not accepted yet.
