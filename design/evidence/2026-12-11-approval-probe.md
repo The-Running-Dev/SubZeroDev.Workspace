@@ -12,11 +12,47 @@ prompt. It does not cover the interactive prompt, which LM1.5 observes.
 | Client | Claude Code 2.1.337, `claude -p`, `--output-format stream-json`, `--strict-mcp-config`, `--max-turns 6` |
 | `initialize` from the client | `protocolVersion` `2025-11-25`; `clientInfo` `{ name: "claude-code", title: "Claude Code", version: "2.1.337" }`; capabilities `roots.listChanged`, `elicitation` (form, url) |
 | Model | `pilot-qwen3.5-9b-32k` in loopback Ollama 0.40.21, through `ANTHROPIC_BASE_URL=http://127.0.0.1:11434`. No request went to Anthropic |
-| Config | A separate `CLAUDE_CONFIG_DIR` per run, so no user setting or allow rule applied except those passed on the command line |
+| Config | A separate `CLAUDE_CONFIG_DIR` per case, so no user setting or allow rule applied except those passed on the command line |
 | Server | [`approval-probe/probe-server.mjs`](approval-probe/probe-server.mjs): a stdio MCP server with two tools. `probe_flagged` carries the flag and `probe_plain` does not. Every `tools/call` it receives is appended to a log, so a call that is denied leaves no line |
 | Runner | [`approval-probe/Invoke-ApprovalProbe.ps1`](approval-probe/Invoke-ApprovalProbe.ps1) `-Case <case>`. The prompt asks the model to call both tools once and report each result or error |
 
 The fixtures are kept for repeating the run; neither is part of LM1.
+
+### The runner was corrected after these results
+
+The results below came from the first version of the runner (commit
+`4021280`). Review found four faults in it, and version 2 fixes them:
+
+| Fault in version 1 | Version 2 |
+|---|---|
+| It deleted `out\<Case>` recursively before checking `Case`, so a crafted `Case` could name a path outside the fixture | `Case` is a fixed set, checked when parameters are bound, before anything runs |
+| Every run of a case shared one output and config directory under the repository | Each run creates a new directory under the system temporary directory, named with a random GUID |
+| It removed earlier output with `Remove-Item -Recurse` | It deletes nothing. The run directory is left for the caller |
+| Claude Code's built-in tools stayed available, so the model could have used Bash, Read or others | `--tools ""`. On 2.1.337 the session's `init` event then lists no built-in tools; with `--tools default` it lists 24 |
+
+Version 2 also removes inherited `ANTHROPIC_*` and `CLAUDE_CODE_USE_*`
+variables from Claude Code's environment, and kills the whole process tree on
+timeout.
+
+With built-in tools available, one conclusive run used one. In
+`bypass-allow` the model called `ToolSearch` once before calling the probe
+tools. The other three conclusive runs called only the two probe tools.
+Neither changes the finding, which concerns what reached the server, and the
+server's log is that evidence. The results below have not been rerun with
+version 2.
+
+[`approval-probe/Test-ApprovalProbe.ps1`](approval-probe/Test-ApprovalProbe.ps1)
+tests version 2 against
+[`approval-probe/test/fake-claude.mjs`](approval-probe/test/fake-claude.mjs),
+with no model and no Claude Code. It checks:
+- invalid cases are refused;
+- the server's protocol and log;
+- every case's arguments, environment and directories;
+- that repeat runs are independent;
+- the timeout.
+
+Removing `--tools ""` from the runner makes 12 checks fail, and removing the
+environment scrub makes 6 fail.
 
 ## Results
 

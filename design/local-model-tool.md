@@ -2,8 +2,11 @@
 
 Status: proposed on 2026-12-10, then revised on 2026-12-11, first after the
 local-first pilot and again after checking how Claude Code approves tool calls
-and what the MCP lifecycle requires. Ben has not accepted it, and nothing below
-is implemented. How the model is chosen and how savings are measured are in
+and what the MCP lifecycle requires. Corrected the same day after Ben's review
+of PR 73: transport, Ollama enforcement and approval criteria. Ben has accepted
+the direction in principle but not this contract, and nothing below is
+implemented. Production LM1 waits for the evaluation results (see
+[30-slices.md § Execution order](30-slices.md#execution-order)). How the model is chosen and how savings are measured are in
 [local-model-evaluation.md](local-model-evaluation.md). The evidence behind
 this revision is under [evidence/](evidence/).
 
@@ -101,7 +104,10 @@ approval probe. Over stdio:
   batches), gives `-32600`. An unknown method gives `-32601`. An unknown
   notification is ignored.
 - **Ids.** Every response carries its request's id unchanged, string or
-  number. Requests are answered as they complete, not in arrival order.
+  number. Requests are answered as they complete, not in arrival order. A
+  `tools/call` whose id matches a call still queued or in progress gets
+  `-32600` and starts nothing, so a resent request cannot cause a second
+  generation.
 - **Cancellation.** `notifications/cancelled` for a call in progress or in the
   queue stops it, closes its connection to Ollama, and sends no response.
   Cancelling an unknown or finished id does nothing.
@@ -133,14 +139,27 @@ and only after he approves that call. Three layers hold this:
 
 1. **The description** tells Sonnet when to call the tool. This is guidance,
    not enforcement.
-2. **Claude Code's mandatory user interaction.** The `_meta` flag above makes
-   Claude Code ask before every call, in every permission mode, including
-   `bypassPermissions` and `auto`. An allow rule does not skip the prompt, and
-   the prompt has no "don't ask again" choice. Where nobody can answer, the
-   call is denied.
+2. **Claude Code's mandatory user interaction.** The `_meta` flag above
+   requires consent before every call. What counts as passing depends on who
+   can give it:
+   - **Interactive session in a prompting mode** (`default`, `acceptEdits`,
+     `auto`, `bypassPermissions`): Claude Code shows a prompt before every
+     call. An allow rule does not skip it, and it has no "don't ask again"
+     choice. A call that runs without a prompt fails LM1.5.
+   - **Plan mode:** a prompt or a denial. Plan mode may withhold the tool
+     altogether, and that also passes. A call that runs without a prompt
+     fails LM1.5.
+   - **`dontAsk`, interactive or not:** the call is denied without a prompt.
+     A prompt or a run fails LM1.5.
+   - **`-p` with nobody to ask**, including a `--permission-prompt-tool`: the
+     call is denied.
+   - **Agent SDK:** the host's answer is the consent (see below).
+
+   In every case a denied call sends nothing to Ollama.
 3. **The client check.** On each call, before contacting Ollama, the server
-   compares the `clientInfo` from `initialize` with the clients verified below.
-   For any other client, or a lower version, it returns an
+   compares the `clientInfo` from `initialize` with the clients listed below.
+   For any other client, or a version below the minimum supported version, it
+   returns an
    `unverified-client` error. The check is not a defence against a client
    that lies about itself. It stops the server running unapproved under a
    client that never promised to honour the flag.
@@ -151,7 +170,9 @@ against a probe server whose flagged tool counted every call it received
 
 | Mode | Documented behaviour | Observed |
 |---|---|---|
-| Interactive, every permission mode | Asks before every call | **Not yet observed.** LM1.5 checks it |
+| Interactive, `default`, `acceptEdits`, `auto`, `bypassPermissions` | Asks before every call | **Not yet observed.** LM1.5 checks it |
+| Interactive, plan | Not documented | **Not yet observed.** LM1.5 checks it |
+| Interactive, `dontAsk` | Denied, no prompt | **Not yet observed.** LM1.5 checks it |
 | `-p`, `bypassPermissions`, allow rule for the tool | Denied | Denied; 0 calls reached the server |
 | `-p`, `dontAsk`, allow rule | Denied | Denied; 0 calls reached the server |
 | `-p`, `default`, allow rule | Denied | Denied; 0 calls reached the server |
@@ -159,21 +180,36 @@ against a probe server whose flagged tool counted every call it received
 | `-p`, `auto`, allow rule | Denied | **Inconclusive**, as above |
 | `-p`, `--permission-prompt-tool` that answers allow | The allow becomes a deny | Denied ("MCP tool requires user interaction; not supported via --permission-prompt-tool"); 0 calls reached the server |
 | Agent SDK, `canUseTool` | The callback **can** approve | Not tested |
-| Plan mode; `PreToolUse` hooks | Not documented | Not tested |
+| `PreToolUse` hooks | Not documented | Not tested |
+
+Two client versions are kept apart:
+
+- **Verified versions** are those on which LM1.5 passed in full, interactive
+  and headless. They are listed in the evidence with the date. None is yet:
+  2.1.337 has the headless denials above only.
+- **The minimum supported version** is the lowest version the server accepts
+  (layer 3). It is set to the lowest verified version, and never below one.
+  A newer, unverified version is accepted. The documented behaviour of the
+  flag is all that stands behind it until the probe and LM1.5 are rerun on
+  it. The installer and `doctor-ai-cluster.ps1` say whether the installed
+  version is verified.
 
 What this does and does not claim:
 
-- **Claude Code CLI, interactive.** Approval is mandatory and human, at a
-  version the LM1 acceptance tests pass on. The server's minimum version is
-  that version. Raising it, or adding a client, needs that client's own
-  probe result.
+- **Claude Code CLI, interactive, verified version.** Every call is preceded
+  by a prompt a person answers, or is denied in `dontAsk`.
+- **Newer unverified version.** The same, on the strength of the
+  documentation only, until the probe is rerun.
 - **Unattended (`-p`, `dontAsk`, a permission-prompt tool).** The call fails
   closed and Ollama receives nothing.
-- **Agent SDK.** The host's `canUseTool` callback decides, and it can approve
-  without a person. The SDK reports the same client name as the CLI (needs
-  evidence), so the server cannot tell the two apart. For the SDK the design
-  claims only that the host was asked: not that a person approved.
-- **Any other or older client.** Refused by layer 3. No approval is claimed.
+- **Agent SDK.** SDK consent is host consent. The host's `canUseTool` callback
+  answers, and its allow is the consent this design accepts: the same
+  standing as a person's answer at the prompt. Whether a person saw the
+  request is the host's business, and the design claims nothing about it. The
+  SDK reports the same client name as the CLI (needs evidence), so the server
+  cannot tell the two apart. It does not need to.
+- **Any other client, or a version below the minimum.** Refused by layer 3.
+  No approval is claimed.
 
 ### Text only
 
@@ -189,7 +225,9 @@ Let *C* be the context size, *R* the output reserve (the most tokens the
 model may generate) and *T* the template reserve (the chat template plus the
 server's fixed instruction text, measured per model in LM2). Proposed
 defaults: *C* 16384, *R* 2048 and *T* 1024, with *C* at a size where LM2 showed
-the model fully on the GPU.
+the model fully on the GPU. *C* is at least 2048: Ollama 0.40.21 raises a
+smaller `num_ctx` to 2048, so a smaller *C* would make the budget below
+describe a context Ollama does not use.
 
 - **Input fits by construction.** `task` is at most 2048 UTF-8 bytes. `task`
   and `excerpt` together are at most *C* − *R* − *T* bytes (13312 with the
@@ -202,6 +240,16 @@ the model fully on the GPU.
   would allow.
 - **Refusals are whole.** An input over a limit is refused with the limit and
   the byte counts, never truncated, and Ollama receives nothing.
+- **Ollama may not trim either.** Every generation request sets
+  `truncate: false` and `shift: false`. Without them Ollama may drop the start
+  of an over-long prompt, or drop the oldest tokens to keep generating once the
+  context fills, and still report success. With `truncate: false`, 0.40.21
+  refuses an over-long prompt with HTTP 400 before generating anything (seen,
+  [runtime checks](evidence/2026-12-11-runtime-checks.md)). That 400 means
+  the byte bound failed, so it is reported as `input-too-large`. With
+  `shift: false`, generation should stop at the context limit with
+  `done_reason: "length"`. That is not yet seen. The byte preflight stays
+  even so: it refuses before any request, and does not depend on either flag.
 - **Output never ends early unnoticed.** The request sets `num_predict` to *R*
   and `num_ctx` to *C*. A result is a success only when Ollama returns
   `done: true` and `done_reason: "stop"`. The output is also treated as
@@ -218,9 +266,15 @@ the model fully on the GPU.
 
 ### Failures
 
+**An approved call that succeeds makes exactly two requests to Ollama:** one
+model-list lookup, then one generation request. No call makes more than one
+generation request, and none repeats a request, whatever the outcome.
+
 Every failure is a tool error with a plain message and its category. **There
 is no retry and no fallback** — never another model, never the gateway, never
-Anthropic, and never a second request within one call. After a failure the
+Anthropic, and never a second generation request within one call. A failure
+after the generation request was sent is reported, never retried, because
+Ollama may already have generated. After a failure the
 server keeps no state except its queue, so the next call is independent. A
 later success does not erase the failure: each call reports only its own
 outcome. The gateway's no-silent-fallback rule is restated here because this
@@ -228,16 +282,18 @@ path bypasses the gateway.
 
 | Category | When | Requests to Ollama |
 |---|---|---|
+| Success | Approved, and the generation passed every check | 2: lookup, generation |
 | `invalid-arguments` | Missing, wrong-typed or extra argument | 0 |
 | `input-too-large` | `task`, combined, or excerpt over the budget | 0 |
+| `input-too-large` | Ollama refused the prompt as larger than the context (HTTP 400). The byte bound failed for this model | 2 |
 | `unverified-client` | Client not verified under *Approval* | 0 |
 | `busy` | Queue full | 0 |
 | `runtime-unavailable` | Ollama not listening | 0 |
 | `model-missing` | Model not listed locally; the message gives the `ollama pull` command and pulls nothing | 1 (the model list) |
-| `model-not-local` | Model listed as remote or without a digest | 1 |
+| `model-not-local` | Model listed with `remote_model` or `remote_host`, or without a digest | 1 |
 | `output-truncated` | `done_reason` `length`, or the token sum reaches *C* | 2 |
 | `degenerate-output` | Ollama aborts with "token repeat limit reached" | 2 |
-| `runtime-error` | Any other HTTP error, a redirect, or a connection reset mid-request, such as a Vulkan device loss | 1–2 |
+| `runtime-error` | Any other HTTP error, a redirect, or a connection reset mid-request. A Vulkan device loss arrives as HTTP 500 on 0.40.21 | 1–2 |
 | `malformed-response` | Not JSON, missing `message.content`, empty content, or `done` not true | 2 |
 | `timeout` | Deadline passed; the request is closed | 1–2 |
 | `cancelled` | `notifications/cancelled`; no response is sent | 0–2 |
@@ -251,15 +307,24 @@ in Ollama's server log.
 - **Address.** The Ollama URL must use `http`, the literal host `127.0.0.1` or
   `[::1]`, and an explicit port. Anything else is refused at start-up.
   `localhost` is refused too: it is resolved through the hosts file and DNS.
-- **Transport.** Requests use `node:http`, which follows no redirect and
-  ignores proxy environment variables. A 3xx response is a `runtime-error`.
+- **Transport.** Requests use `node:http` through one agent the server
+  creates for itself, `new http.Agent({ proxyEnv: {} })`: no proxy, whatever
+  the environment says. Never the global agent, `fetch` or undici. With
+  `NODE_USE_ENV_PROXY=1` or `--use-env-proxy`, Node 26 sends the global
+  agent's and `fetch`'s requests to the proxy in `HTTP_PROXY`, even for
+  127.0.0.1. A dedicated agent went direct, with or without `proxyEnv: {}`
+  ([runtime checks](evidence/2026-12-11-runtime-checks.md)). The empty
+  `proxyEnv` makes that explicit rather than leaving it to a default.
+  `node:http` follows no redirect. A 3xx response is a `runtime-error`.
 - **Model.** A name ending in `:cloud` or `-cloud` is refused at start-up.
-  On each call, the server reads Ollama's local model list and accepts the
-  configured model only when it is listed with a digest and without the
-  remote fields Ollama sets for cloud models. That catches a local alias of a
-  cloud model, which the name check misses. The exact field names need
-  checking on the pinned Ollama version. The digest goes in the result
-  label.
+  On each call, the server reads Ollama's local model list (`/api/tags`) and
+  accepts the configured model only when it is listed with a digest and
+  without `remote_model` or `remote_host`. Ollama 0.40.21 sets those for a
+  remote model and omits them for a local one. That catches a local alias of
+  a cloud model, which the name check misses. The generation request then
+  names the model with Ollama's explicit `:local` selector, as
+  `<name>:<tag>:local`, so Ollama itself refuses to run it remotely. The
+  digest goes in the result label.
 - **Ollama's own cloud access** is Ollama's setting (`OLLAMA_NO_CLOUD=1`, or
   `disable_ollama_cloud` in its `server.json`), not the server's. On BEAST it is
   currently on: the server log reports `Ollama cloud disabled: false`. The
@@ -273,9 +338,13 @@ in Ollama's server log.
 **Local inference.** `task` and `excerpt` go over loopback to the Ollama
 process on the same machine. At Ollama's default log level, its server log
 held no prompt or response text: searching it for words from every pilot
-prompt and every probe tool name found nothing. With `OLLAMA_DEBUG` set, the
-contents are not known, so the installer reports that setting too. Model files
-and the KV cache stay on the machine.
+prompt and every probe tool name found nothing. `OLLAMA_DEBUG` and
+`OLLAMA_DEBUG_LOG_REQUESTS` change that. The second, by its name, logs
+requests, which would put `task` and `excerpt` in the log. What either writes
+is not checked. Both were unset on BEAST at user and machine level on
+2026-12-11. The server cannot read Ollama's environment, so the installer and
+`doctor-ai-cluster.ps1` report both. Model files and the KV cache stay on the
+machine.
 
 **Anthropic context.** The local model never sees Sonnet's context, but Sonnet
 sees everything. Sonnet writes `task` and `excerpt` as output tokens. The
@@ -298,7 +367,8 @@ logs, so those lines are written to be safe anywhere.
 ### What the server never does
 
 Read a file other than its own code, write any file, start a process, contact any address other than the
-configured loopback Ollama, follow a redirect, use a proxy, retry, or log a
+configured loopback Ollama, use the global HTTP agent or `fetch`, follow a
+redirect, use a proxy, send a second generation request, retry, or log a
 task, excerpt, response or environment value.
 
 ### Installer
@@ -308,11 +378,12 @@ existing MCP installer pattern (`ShouldProcess`, `Test-McpServerRegistered`,
 `claude mcp add --scope user`). It is opt-in: no default setup path calls it.
 
 - It requires `-Model` and refuses a cloud name.
-- It refuses when `claude --version` is below the server's verified minimum.
+- It refuses when `claude --version` is below the minimum supported version,
+  and says when the version is supported but not verified.
 - It adds no permission allow rule. Approval no longer depends on that, but an
   allow rule would only mislead a reader.
-- It checks for Node and Ollama, and reports Ollama's cloud and debug-log
-  settings without changing them.
+- It checks for Node and Ollama, and reports Ollama's cloud setting,
+  `OLLAMA_DEBUG` and `OLLAMA_DEBUG_LOG_REQUESTS` without changing them.
 - It warns when the model is missing, and pulls it only with `-PullModel`.
 - `-WhatIf` changes nothing.
 - Re-running on an existing registration warns and leaves it alone.
@@ -329,8 +400,9 @@ tell local output from Claude's own.
 
 Each item below is checked by the slice that names it. It is not assumed.
 
-- The interactive prompt appears in every permission mode, an allow rule does
-  not suppress it, and a rejection sends nothing to Ollama (LM1.5).
+- The interactive prompt appears in every prompting mode, `dontAsk` denies
+  without one, an allow rule does not suppress it, and a rejection sends
+  nothing to Ollama (LM1.5).
 - What plan mode and a `PreToolUse` hook that answers `allow` do to the flagged
   tool (LM1.5).
 - Whether the Agent SDK reports `claude-code` as its client name (LM1.5).
@@ -339,8 +411,16 @@ Each item below is checked by the slice that names it. It is not assumed.
   `-32602` (LM1.1).
 - That Node 22.18's permission model runs a type-stripped `.ts` entry point
   with read access to that file and `setup-llm/node_modules` alone (LM1.2).
-- The field names Ollama 0.40.21 uses to mark a remote model in its model list
-  (LM1.2).
+- That a dedicated agent with `proxyEnv: {}` sends nothing to a proxy under
+  `NODE_USE_ENV_PROXY=1` and `--use-env-proxy` on Node 22.18 and 24, as it
+  does on 26 (LM1.2, in CI).
+- That `:local` works for a model configured without a tag, once the server
+  adds `:latest` (LM1.2). Only `qwen3.5:9b:local` was tried.
+- That `:local` refuses a local alias of a cloud model. No cloud model was
+  installed to try (LM1.9, if Ben agrees to create one).
+- That `shift: false` ends generation at the context limit with
+  `done_reason: "length"` (LM1.9). Two attempts on 0.40.21 ended before the
+  context filled.
 - That Ollama stops generating when the server closes the connection on
   timeout or cancellation (LM1.9, from Ollama's log).
 - The tokens-per-byte bound and *T* for each candidate model, the context size

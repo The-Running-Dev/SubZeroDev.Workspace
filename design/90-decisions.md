@@ -13,6 +13,192 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-11 — Execution order: stability, installed models, standalone command, prototype, then LM1
+
+Context: Ben's review of PR #73 kept LM1 proposed and accepted its direction
+only in principle. Several pieces compete for the same GPU and the same
+evidence, and device losses make any measurement taken before P1 suspect.
+
+Chosen: the order in [30-slices.md](30-slices.md#execution-order): P1, then
+LM2 on the installed models, then P2, then a disposable LM1 prototype with LM3,
+and production LM1 only if LM2 names a default and LM3 recommends delegating at
+least one workload. The split MCP SDK decision, explicit approval, text-only
+input and no fallback all stand. P3 to P6 stay separately scoped. The order
+authorises no step.
+
+Rejected:
+- LM1 first, as the PR originally implied: it builds the production tool
+  before anything shows it saves Sonnet use.
+- LM2 before P1: device losses would be scored against models that may not
+  have caused them.
+
+Reversibility: cheap — an order, not code.
+
+### 2026-12-11 — LM3 uses several fixtures per workload, a cache-weighted figure, and may use a prototype
+
+Context: the review found that LM3 measured one fixture per workload, compared
+input and output tokens without saying how cached tokens count, and needed
+production LM1 before it could run.
+
+Chosen
+([local-model-evaluation.md](local-model-evaluation.md), *LM3*):
+- **Fixtures:** at least three independent fixtures per workload; results per
+  fixture, then per workload.
+- **Comparison figure:** *E*, each token kind weighted by its published price
+  relative to uncached input for that model on the run date, output included.
+  The price ratios are read at run time and recorded, never fixed in the
+  document, because the cache-read rate differs by model.
+- **Decision:** delegate only when B's median *E* is lower than A's on every
+  fixture, with no loss of quality.
+- **Prototype:** path B may use a disposable prototype that presents the same
+  tool surface and makes the same single request; it is deleted after LM3.
+- **Costs:** subscription consumption, API-equivalent price and measured spend
+  stay in separate columns; none is derived from another.
+
+This supersedes the method details of the entry *Prove delegation saves Sonnet
+use before claiming it*, below; its decision not to claim a saving stands.
+
+Rejected:
+- Comparing output tokens and input tokens separately, as before: a run can win
+  one and lose the other, and the rule then says nothing.
+- Fixed cache multipliers in the document: they differ by model and change.
+- Waiting for production LM1: it spends the implementation before the
+  measurement that justifies it.
+
+Reversibility: cheap — a method, not code.
+
+### 2026-12-11 — LM2 reports correctness and reliability separately, against thresholds set first, on installed models
+
+Context: the review found that LM2's single ranking mixed a model's answers
+with whether it answered at all, set no minimum, and required a ~9 GB download.
+
+Chosen ([local-model-evaluation.md](local-model-evaluation.md), *LM2*):
+- **Two reports:** model correctness, and operational reliability (complete
+  answers among requests sent, GPU placement, latency, device losses).
+- **Default:** only a model meeting every threshold in both. Otherwise no
+  default, and which threshold each model missed.
+- **Thresholds:** proposed in the method, changeable by Ben before LM2 runs and
+  not after.
+- **Candidates:** the installed `qwen3.5:9b` and `gemma4:12b`, and `gemma4:e4b`
+  as a baseline. `qwen2.5-coder:14b` only if Ben authorises the download.
+- **Retries:** the harness never retries, as the tool never does.
+
+This supersedes the candidate list in *No default model until LM2 recommends
+one*, below; its decision that there is no default until LM2 stands.
+
+Rejected:
+- One combined score: a model that answers well but often fails at runtime
+  would rank as middling, hiding both facts.
+- Thresholds chosen after the results: they would be fitted to them.
+- Device losses deciding nothing: a user meets them whatever their cause.
+
+Reversibility: cheap — a method, not code.
+
+### 2026-12-11 — Approval: prompting modes prompt, dontAsk denies, SDK consent is host consent; two client versions
+
+Context: the review found the contract said the flag "prompts on every call in
+every permission mode". Claude Code's `dontAsk` denies instead, and plan mode
+may withhold the tool. The contract also used one "minimum version" both for
+what the server accepts and for what was verified.
+
+Chosen ([local-model-tool.md](local-model-tool.md), *Approval*):
+- **Prompting modes** (`default`, `acceptEdits`, `auto`,
+  `bypassPermissions`): a prompt before every call.
+- **Plan mode:** a prompt, a denial, or the tool withheld.
+- **`dontAsk`, `-p`, a permission-prompt tool:** denied, nothing sent.
+- **Agent SDK:** the host's `canUseTool` answer is the consent.
+- **Versions:** a *verified* version passed LM1.5 in full; the *minimum
+  supported* version is the lowest verified one. A newer version is accepted
+  as unverified, and the installer and doctor say which.
+- **Requests:** an approved successful call makes exactly two requests to
+  Ollama, the model list and one generation; never a second generation, never
+  a retry.
+
+This corrects the claim in *Claude Code's mandatory user interaction gates
+every call*, below; its choice of the flag and the client check stands.
+
+Rejected:
+- Treating `dontAsk` as a prompting mode: Claude Code denies there, and a test
+  expecting a prompt would fail for the right behaviour.
+- Requiring a person behind every SDK approval: the server cannot see one, so
+  the claim could not be checked.
+- One version number for both meanings: it either refuses newer clients or
+  claims verification nobody did.
+
+Reversibility: cheap — contract text and unimplemented checks.
+
+### 2026-12-11 — Ollama enforcement checked against 0.40.21: remote fields, `:local`, no truncation or shift
+
+Context: the review asked for the local-only and budget checks to name what
+Ollama 0.40.21 actually does. Found in the runtime
+([runtime checks](evidence/2026-12-11-runtime-checks.md)): `/api/tags` marks a
+remote model with `remote_model` and `remote_host`; a `:local` selector runs
+the local model and `:local:cloud` is refused; `truncate: false` turns an
+over-long prompt into HTTP 400 with nothing generated; `num_ctx` below 2048 is
+raised to 2048; `OLLAMA_DEBUG_LOG_REQUESTS` exists.
+
+Chosen:
+- **Model check:** refuse a model listed with either remote field or without a
+  digest; generate with `<name>:<tag>:local`.
+- **Budget:** every generation request sets `truncate: false` and
+  `shift: false`; the HTTP 400 maps to `input-too-large`; the byte preflight
+  and the output-truncation checks stay; *C* is at least 2048.
+- **Privacy:** the installer and doctor report `OLLAMA_DEBUG` and
+  `OLLAMA_DEBUG_LOG_REQUESTS` and change neither.
+- **Not yet seen:** `shift: false` ending with `done_reason` `length`, and
+  `:local` refusing a cloud alias. LM1.9 checks both against the installed
+  runtime, and the contract is amended if either fails.
+
+Rejected:
+- Relying on `truncate: false` alone and dropping the byte preflight: the
+  preflight refuses before any request and does not depend on Ollama.
+- Relying on the remote-field check alone: `:local` makes Ollama itself refuse
+  remote execution, which holds even if a field name changes.
+
+Reversibility: cheap — contract text and unimplemented checks.
+
+### 2026-12-11 — A dedicated proxy-independent HTTP agent (corrects "node:http ignores proxy variables")
+
+Context: the entry *The tool enforces local-only itself*, below, chose
+`node:http` because it "ignores proxy variables". The review pointed out that
+Node can honour them. On Node 26.12.1, with `HTTP_PROXY` set and
+`NODE_USE_ENV_PROXY=1` or `--use-env-proxy`, the global agent and `fetch` sent
+requests for 127.0.0.1 to the proxy; a dedicated `new http.Agent()` went
+direct, with or without `proxyEnv: {}`
+([runtime checks](evidence/2026-12-11-runtime-checks.md)).
+
+Chosen: one agent the server creates, `new http.Agent({ proxyEnv: {} })`; never
+the global agent, `fetch` or undici. LM1.2 tests it under both switches with a
+counting proxy, requires 0 requests to reach it, and runs in CI on Node 22.18
+and 24, with a control proving the test detects proxying.
+
+Rejected:
+- The global agent with `NO_PROXY=127.0.0.1`: it depends on an environment
+  the server does not own.
+- `fetch`: it is proxied under the same switches, and follows redirects.
+
+Reversibility: cheap — one line in an unimplemented server.
+
+### 2026-12-11 — The approval probe runner was rewritten, and its tests run on a fake Claude Code
+
+Context: the review found the first probe runner derived paths from its
+`Case` argument before validating it, reused a fixed temporary directory,
+deleted it recursively, and left Claude Code's built-in tools enabled. One
+headless run did call a built-in tool (`ToolSearch`).
+
+Chosen: the runner validates `Case` against a fixed set before touching the
+file system, creates a new uniquely named directory per run, deletes nothing,
+and passes `--tools ""` and `--strict-mcp-config`. A test script runs it
+against a fake `claude` that records its arguments and environment. The
+headless finding is unchanged and was not rerun; the evidence file says so.
+
+Rejected:
+- Rerunning the real probe now: it needs a Claude Code session against the
+  local model, which this review did not authorise.
+- Pester: only 3.4.0 is installed, so the tests are a plain PowerShell script.
+
+Reversibility: cheap — evidence tooling only.
+
 ### 2026-12-11 — Prove delegation saves Sonnet use before claiming it
 
 Context: the tool was proposed to "route some request to local qwen, instead
