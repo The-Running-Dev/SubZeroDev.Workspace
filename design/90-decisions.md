@@ -12,6 +12,39 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-11 — P1: no runtime and context qualify for LM2; Arc B580 device loss is the blocker
+
+Context: S2 measured `qwen3.5:9b` (Q4_K_M), fully on the GPU, on BEAST's Arc
+B580 with driver 32.0.101.8331. It ran on Ollama 0.40.21 at 8K, 16K and 32K.
+Since neither 8K nor 16K passed, it then ran on llama.cpp b13171 Vulkan and
+SYCL at 8K and 16K, using the same GGUF blob.
+[Evidence](evidence/2026-12-11-arc-runtime-baseline.md).
+
+Chosen: No runtime and context qualify for LM2. Every context on every runtime
+failed in its first two phases. The exact blocker:
+- **Vulkan device loss.** Ollama and standalone llama.cpp Vulkan both lose the
+  device within minutes on this driver.
+- **SYCL hangs.** Its first start hung on the second request. Its other two
+  starts hung in warm-up and never served a request.
+
+LM2's correctness runs on the installed models cannot use this GPU until a
+driver, runtime or model change passes the S2 baseline. Choosing that change
+is a new decision, outside S2.
+
+Rejected:
+- Qualifying the Ollama 8K context on its 20 of 20 consecutive phase: that
+  phase hit the prompt cache, the cold and warm requests had already failed,
+  and sustained load failed in under a minute.
+- Recommending llama.cpp Vulkan for its higher pass rate: it still lost the
+  device 35 times at 8K, and the qualification rule allows none.
+- Rerunning SYCL with the fixed harness: all three of its starts had already
+  failed to serve a second request, so another 70 minutes would only add counts.
+- Trying another driver or model here: S2 excludes both, and each needs Ben's
+  approval.
+
+Reversibility: cheap. Rerun the committed harness after any driver, runtime or
+model change.
+
 ### 2026-12-11 — P1 authorised as slice S2, Ollama first, llama.cpp only as fallback
 
 Context: Ben authorised step 1 of the execution order. The kit's slice picker
