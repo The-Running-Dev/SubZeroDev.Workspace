@@ -7,6 +7,46 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 - Local inference phase 6 (multi-GPU, dual RTX 3090) needs a brief before it can be sliced, because it changes runtime topology. Phase 5 is now the proposed local model tool (LM1, below). Phases 1–4 follow-ups are #48 and #49.
 
+### 2026-12-11 — `local_ask` is called only on Ben's request and takes a supplied excerpt
+
+Context: the local-first pilot on BEAST (2026-12-11) ran Claude Code directly
+against Ollama on five tasks. Without manual correction, `qwen3.5:9b` passed 2
+of 5 and `gemma4:12b` 1 of 5, plus 1 more after a one-line correction. Runs
+timed out at the 20-minute limit, aborted with Ollama's "token repeat limit
+reached", or lost the Vulkan device (13 times across 4 `qwen3.5:9b` runs).
+Local models handled short, clearly specified text edits; they did not handle
+test-gated fixes, behaviour-preserving refactors or runtime-correct PowerShell.
+The proposed tool let Sonnet decide when to call it and let it read files
+itself.
+
+Chosen: the tool runs only when Ben asks for the local model in the current
+request. Its description states that, and the installer adds no permission allow
+rule, so Claude Code asks before each call. It takes `task` and `excerpt` text
+only and reads nothing. The contract states that both the call and its result
+enter Sonnet's context, later requests to Anthropic and the session transcript.
+
+Rejected:
+- Sonnet calling the tool on its own judgement: the pilot gives no basis for
+  trusting local output without Ben choosing the task, and a wrong result costs
+  more Sonnet turns to find and undo than the call saved.
+- The tool reading `files` itself: it needed its own path, link, secret-name and
+  size rules because Claude Code's `Read` deny rules do not govern an MCP server —
+  a second file boundary to keep in step with the first. A supplied excerpt is
+  text the session already holds under Claude Code's own rules.
+- Giving the local model tools or an agent loop: the pilot's failures came from
+  exactly that mode.
+- Describing the tool as keeping text away from Anthropic: false, because the
+  excerpt is written by Sonnet and the result is read by Sonnet.
+- A server-side check that the user asked: any such argument is set by the
+  caller and proves nothing.
+
+Accepted cost: Sonnet spends output tokens copying the excerpt into the call.
+Under a permission mode that skips prompts, or with an allow rule added for
+the tool, the description is the only guard.
+
+Reversibility: cheap — nothing is implemented; a `files` input can be added
+later with the rules this removes.
+
 ### 2026-12-10 — Write the local model tool's MCP server without the MCP SDK
 
 Context: the tool needs three MCP methods over stdio. The repository adds no

@@ -1,7 +1,7 @@
 # Local model tool for Claude Code — proposed
 
-Status: proposed on 2026-12-10, not yet accepted by Ben. Nothing below is
-implemented.
+Status: proposed on 2026-12-10 and revised on 2026-12-11 after the local-first
+pilot; not yet accepted by Ben. Nothing below is implemented.
 
 ## Problem
 
@@ -12,9 +12,10 @@ Claude Code work to a local model, and no Qwen model is configured.
 Claude Code sends every model request in a session to one base URL, so a
 single session cannot be split between Anthropic and a local model at the
 transport level (see the decision log, 2026-12-10). This design keeps Sonnet as
-the session model and gives it a tool that hands self-contained text work to a
-local model. Sonnet, or Ben in a prompt ("use local for this"), decides when to
-call it.
+the session model and gives it a tool that hands a piece of text, supplied in
+the call, to a local model. Ben decides when it is used: Sonnet calls it only
+when Ben asks for the local model in the current request ("use local for
+this").
 
 This is phase 5, *Sample consumer*, of
 [`local-inference-ollama-gemma4.md`](../setup-llm/docs/architecture/local-inference-ollama-gemma4.md),
@@ -26,6 +27,11 @@ built in this repository instead of a downstream one.
   tasks) to a local model. `ANTHROPIC_BASE_URL` is not changed.
 - Letting the local model write files, run commands, call tools or reach any
   network address. It returns text only.
+- Sonnet calling the tool on its own judgement, to save cost or time, or for
+  any reason other than Ben's request.
+- Reading files or any other source. The tool sees only the text in its call.
+- Keeping text away from Anthropic. Everything sent to the tool and everything
+  it returns passes through Sonnet's context (see *Where the text goes*).
 - Reaching the model through the LiteLLM gateway, or holding any gateway,
   provider or cloud credential.
 - A non-loopback Ollama, or any `:cloud` model.
@@ -55,28 +61,52 @@ Refused at start-up, before any request:
 
 ### Tool: `local_ask`
 
-Inputs: `task` (the instruction, bounded length) and `files` (zero or more paths,
-bounded count). Output: one text block, headed with the model name and a line
-saying the content is unverified output from a local model.
+Inputs: `task` (the instruction) and `excerpt` (the text to work on, supplied in
+full by the caller), each with its own length limit. No other argument is
+accepted. A call over either limit, or whose request would not fit the
+configured context, is refused whole: never truncated. Output: one text block,
+headed with the model name and a line saying the content is unverified output
+from a local model.
 
 The tool description tells the caller it suits self-contained, low-stakes text
 work — summaries, a first-pass review, a draft — and that anything it states must
 be checked before it is acted on.
 
-### File reading
+### Explicit invocation
 
-Claude Code's own permission rules, including `Read` deny rules, do not govern
-what an MCP server reads. The tool therefore applies its own rules, and refuses
-the whole call (never a partial or truncated read) when any file:
+The tool runs only when Ben asks for the local model in the current request.
+Two layers hold that:
 
-- resolves, after following links and junctions, outside the server's start-up
-  working directory (the project Claude Code was started in);
-- is inside a `.git` directory, or is named `.env` or `.env.*` (except
-  `.env.example`), or ends in `.pem`, `.key`, `.pfx` or `.p12`;
-- is not a regular file, is not valid UTF-8, or exceeds the per-file limit;
-- would take the combined input past the total limit.
+- **The tool description** says to call it only when the user explicitly asks
+  for the local model in the current request, and never on the caller's own
+  judgement.
+- **Per-call approval.** The installer adds no permission allow rule for the
+  tool, so Claude Code asks Ben before each call.
 
-The refusal names the file and the rule, never the file's content.
+The server cannot tell who decided to call it, and does not try: an argument
+saying "the user asked" would be set by the caller and prove nothing. Under a
+permission mode that skips prompts, or once Ben adds an allow rule for it, the
+description is the only layer left. That is a known limit, not prevented.
+
+### Text only
+
+The tool reads nothing. It has no path argument, opens no file, and expands
+nothing in `task` or `excerpt` — a path, URL or glob in them is sent to the
+model as written. Claude Code's own permission rules, including `Read` deny
+rules, therefore stay the only file boundary: the excerpt is text the session
+already holds.
+
+### Where the text goes
+
+- `task` and `excerpt` are already in Sonnet's context, because Sonnet writes
+  them, and the session transcript stores them as the tool call's input.
+- The result comes back as a tool result. It enters Sonnet's context, is sent
+  to Anthropic with every later request in the session until compaction drops
+  it, counts against the context window, and is stored in the session
+  transcript on disk like any other tool result.
+- So the tool keeps nothing private from Anthropic. What it moves to the local
+  model is the generation of the result, not the reading of the excerpt —
+  Sonnet spends output tokens copying the excerpt into the call.
 
 ### Calling the model
 
@@ -91,15 +121,17 @@ re-implemented here because this path bypasses the gateway.
 
 ### What the server never does
 
-Write a file, start a process, contact any address other than the configured
-loopback Ollama, or log a prompt, file content or response to disk or to stderr.
+Read or write a file, start a process, contact any address other than the
+configured loopback Ollama, or log a task, excerpt or response to disk or to
+stderr.
 Stderr carries only start-up refusals and error categories.
 
 ### Installer
 
 `setup-llm/scripts/workstation/install-local-model-mcp.ps1`, following the
 existing MCP installer pattern (`ShouldProcess`, `Test-McpServerRegistered`,
-`claude mcp add --scope user`). Opt-in: no default setup path calls it. It checks
+`claude mcp add --scope user`). Opt-in: no default setup path calls it. It adds
+no permission allow rule for the tool (see *Explicit invocation*). It checks
 Node and Ollama, warns when the model is missing, and pulls it only with
 `-PullModel`. `-WhatIf` changes nothing. Re-running on an existing registration
 warns and leaves it alone.
