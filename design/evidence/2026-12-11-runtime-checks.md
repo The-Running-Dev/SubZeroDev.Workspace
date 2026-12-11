@@ -2,7 +2,9 @@
 
 Version 1, 2026-12-11, on BEAST. These checks answer the PR 73 review's
 questions about the transport and Ollama's enforcement. They used loopback
-only. Nothing was downloaded and no workstation setting was changed.
+only. Nothing was downloaded and no workstation setting was changed, except for
+the LM1.9 alias check below, which pulled a 306-byte cloud manifest and removed
+it again.
 
 ## Node: do proxy variables reach a loopback request?
 
@@ -64,9 +66,72 @@ Shown on 0.40.21:
 - `num_ctx` below 2048 is raised to 2048;
 - a repetition abort arrives as HTTP 500 with its own message.
 
-Not shown:
-- that `shift: false` ends generation at the context limit with `done_reason` `length`. Both attempts ended for other reasons;
-- that `:local` refuses a model that is a local alias of a cloud model. No cloud model is installed, and creating one was not authorised.
+Not shown in this first pass: `shift: false` ending at the context limit,
+and `:local` refusing a cloud alias. Both were checked afterwards, in the
+LM1.9 section below.
+
+### LM1.9: `shift: false` and `:local` against a cloud alias
+
+Run on request after the review, on the same server, with no tool involved.
+
+**Context limit.** To leave the repetition abort no room, the prompt was cut
+to nearly fill the context. It was the first 7300 characters of
+[local-model-tool.md](../local-model-tool.md), followed by a request for a
+long commentary. Each request used `num_ctx` 2048, `num_predict` 600,
+`temperature` 0.7, `think: false` and `truncate: false`, and named the
+model with `:local`. `shift` was set as the first column of the table
+shows.
+
+| Model | `shift` | HTTP | `done_reason` | `prompt_eval_count` | `eval_count` | Sum | Time |
+|---|---|---|---|---|---|---|---|
+| `qwen3.5:9b` | `false` | 200 | `length` | 1893 | 155 | 2048 | 4.4 s |
+| `qwen3.5:9b` | `false` (repeat) | 200 | `length` | 1893 | 155 | 2048 | 4.6 s |
+| `qwen3.5:9b` | omitted | 200 | `length` | 1893 | 155 | 2048 | 4.5 s |
+| `qwen3.5:9b` | `true` | 200 | `length` | 1893 | 155 | 2048 | 4.4 s |
+| `qwen3.5:9b` | omitted, `truncate` omitted too | 200 | `length` | 1893 | 155 | 2048 | 4.4 s |
+| `qwen3.5:9b` | `true`, `truncate` omitted | 200 | `length` | 1893 | 155 | 2048 | 4.4 s |
+| `gemma4:12b` | `false` | 200 | `length` | 1926 | 121 | 2047 | 5.4 s |
+| `gemma4:12b` | `true` | 200 | `length` | 1926 | 121 | 2047 | 5.0 s |
+| `gemma4:12b` | omitted | 200 | `length` | 1926 | 122 | 2048 | 5.7 s |
+
+Shown on 0.40.21:
+- `shift: false` ends generation at the context limit with HTTP 200 and
+  `done_reason` `length`, well before `num_predict`;
+- so does every control, `shift: true` included. On this version, at this
+  size, the field changes nothing that can be observed: Ollama did not shift
+  the context in any run. `shift: false` therefore guards against a version
+  or runner that does shift. It is not what produced the stop here;
+- `gemma4:12b` stopped one token short of the context, at 2047, still with
+  `done_reason` `length`. A check that only compared the sum with *C* would
+  have missed two of the nine runs. `done_reason` caught all nine.
+
+**Cloud alias.** `ollama pull gpt-oss:20b-cloud` fetched a 306-byte manifest
+and no weights. `ollama cp` refused it as a source (`source
+"gpt-oss:20b-cloud" is invalid`). A Modelfile holding only
+`FROM gpt-oss:20b-cloud` created `lm19-alias-mf:latest`, 159 bytes. Only
+`/api/show` and a `/api/chat` with `num_predict` 1 were sent.
+
+| Check | Result |
+|---|---|
+| `GET /api/tags`, the alias | Listed with digest `ea251bf6…`, `remote_model` `gpt-oss:20b`, `remote_host` `https://ollama.com:443`, empty `details` |
+| `POST /api/show`, `lm19-alias-mf:latest` (control, no selector) | 200, `remote_model` `gpt-oss:20b`, `remote_host` `https://ollama.com:443` |
+| `POST /api/show`, `lm19-alias-mf:latest:local` | 404, `model 'lm19-alias-mf:latest:local' not found`, 57 ms |
+| `POST /api/chat`, `lm19-alias-mf:latest:local` | 404, same message, 11 ms |
+| `POST /api/show`, `lm19-alias-mf:local` (no tag) | 404 |
+| `POST /api/show` and `/api/chat`, `gpt-oss:20b-cloud:local` | 400, `use either :local or :cloud, not both` |
+| `POST /api/show`, `qwen3.5:9b:local` (local control, same minute) | 200 |
+
+Shown on 0.40.21:
+- `:local` refuses a local alias of a cloud model, for lookup and for
+  generation. The refusal is a 404 `not found`, not a message that names the
+  cloud;
+- the alias carries `remote_model` and `remote_host` in `/api/tags`, so the
+  contract's model-list check refuses it before any generation request;
+- a `-cloud` tag with `:local` gets the selector error.
+
+Afterwards `ollama rm` removed `lm19-alias-mf` and `gpt-oss:20b-cloud`, and
+`ollama list` showed the original six models. No new `device lost` line
+was logged during these runs.
 
 ### Device loss
 

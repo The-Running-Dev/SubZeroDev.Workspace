@@ -247,8 +247,10 @@ describe a context Ollama does not use.
   refuses an over-long prompt with HTTP 400 before generating anything (seen,
   [runtime checks](evidence/2026-12-11-runtime-checks.md)). That 400 means
   the byte bound failed, so it is reported as `input-too-large`. With
-  `shift: false`, generation should stop at the context limit with
-  `done_reason: "length"`. That is not yet seen. The byte preflight stays
+  `shift: false`, 0.40.21 stops at the context limit with HTTP 200 and
+  `done_reason: "length"` (seen, LM1.9 in the runtime checks). It stopped
+  the same way with `shift` omitted or `true`, so the field guards against a
+  runtime that shifts rather than causing the stop. The byte preflight stays
   even so: it refuses before any request, and does not depend on either flag.
 - **Output never ends early unnoticed.** The request sets `num_predict` to *R*
   and `num_ctx` to *C*. A result is a success only when Ollama returns
@@ -323,7 +325,8 @@ in Ollama's server log.
   remote model and omits them for a local one. That catches a local alias of
   a cloud model, which the name check misses. The generation request then
   names the model with Ollama's explicit `:local` selector, as
-  `<name>:<tag>:local`, so Ollama itself refuses to run it remotely. The
+  `<name>:<tag>:local`, so Ollama itself refuses to run it remotely: 0.40.21
+  answers a cloud alias named that way with 404 `not found` (seen, LM1.9). The
   digest goes in the result label.
 - **Ollama's own cloud access** is Ollama's setting (`OLLAMA_NO_CLOUD=1`, or
   `disable_ollama_cloud` in its `server.json`), not the server's. On BEAST it is
@@ -416,11 +419,6 @@ Each item below is checked by the slice that names it. It is not assumed.
   does on 26 (LM1.2, in CI).
 - That `:local` works for a model configured without a tag, once the server
   adds `:latest` (LM1.2). Only `qwen3.5:9b:local` was tried.
-- That `:local` refuses a local alias of a cloud model. No cloud model was
-  installed to try (LM1.9, if Ben agrees to create one).
-- That `shift: false` ends generation at the context limit with
-  `done_reason: "length"` (LM1.9). Two attempts on 0.40.21 ended before the
-  context filled.
 - That Ollama stops generating when the server closes the connection on
   timeout or cancellation (LM1.9, from Ollama's log).
 - The tokens-per-byte bound and *T* for each candidate model, the context size
