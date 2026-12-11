@@ -209,6 +209,44 @@ method's conditions and is deleted afterwards.
   LM1 is built, its documentation names only the workloads that were
   recommended.
 
+## S2 — P1 Arc B580 runtime stability baseline
+
+Status: todo
+Depends on: none
+
+Authorised by Ben on 2026-12-11 as step 1 of the execution order below.
+Proposal: [P1](local-ai-proposals.md#p1--arc-runtime-stability). This slice
+narrows its runtime comparison: Ollama (Vulkan) first, and the llama.cpp SYCL
+and Vulkan builds only if no Ollama context passes. Runs on BEAST against the
+installed `qwen3.5:9b`; no model download, driver change or permanent setup
+change.
+
+- S2.1 **Procedure.** A committed harness, run against loopback Ollama, sends
+  each request once and never retries. It records, per request, the outcome
+  (success, HTTP error, timeout, reset), latency, time to first token and
+  throughput. A failed attempt stays counted when a later request succeeds.
+- S2.2 **Environment.** The evidence records the model digest and
+  quantisation, the GPU driver version, the runtime version, and GPU
+  placement for every context run (share of the model in VRAM).
+- S2.3 **Ollama at 8K and 16K.** For each context: a cold run, a warm run, 20
+  consecutive identical requests, and 30 minutes of sustained load. Device-loss
+  events are counted from the runtime log by timestamp within each phase.
+- S2.4 **32K datapoint.** The same phases run at 32K and are reported, but
+  32K is not a candidate for the recommendation.
+- S2.5 **Qualification.** A context qualifies only if every phase completes
+  fully on GPU with no device loss, HTTP 500, timeout or reset. If one context
+  passes and the other fails, the passing one is recorded with the limits of
+  that result.
+- S2.6 **Fallback.** If neither 8K nor 16K qualifies, the same phases run on
+  llama.cpp SYCL and llama.cpp Vulkan, from temporary builds, using the same
+  installed model artifact and quantisation where possible.
+- S2.7 **Result.** A dated evidence file holds the sanitised results, and the
+  decision log names the runtime and context that qualify for LM2, or the
+  exact blocker.
+
+Out of scope: choosing the LM1 model (LM2), changing gateway routes, driver
+installs or upgrades, model downloads, and permanent configuration changes.
+
 ## Execution order
 
 Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
