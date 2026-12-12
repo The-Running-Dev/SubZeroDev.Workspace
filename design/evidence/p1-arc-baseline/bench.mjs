@@ -1,4 +1,4 @@
-// P1 (slice S2) Arc B580 runtime stability baseline harness. Node built-ins only.
+// P1 (slices S2, S3) Arc B580 runtime stability baseline harness. Node built-ins only.
 // Sends each request once and never retries: a failed request stays a failure
 // even when the next one succeeds.
 //
@@ -9,11 +9,11 @@
 //     [--mmproj <projector blob>] --ctx 8192 --out results.jsonl --corpus <file> ...
 //
 // Common options: [--minutes 30] [--consecutive 20] [--timeout 240] [--predict 256]
-//   [--fill 0.8] [--phases cold,warm,consecutive,sustained]
+//   [--fill 0.8] [--phases cold,warm,consecutive,sustained] [--fresh] [--unload-wait 60]
 //
 // Phases, in order: cold (model unloaded, or server freshly started), warm,
-// consecutive (identical requests), sustained (unique prefix per request, back
-// to back, for --minutes). Device-loss and runner-exit lines are counted in the
+// consecutive (identical requests, or unique ones with --fresh), sustained
+// (unique prefix per request, back to back, for --minutes). Device-loss and runner-exit lines are counted in the
 // runtime's log between each request's start and end offsets, so each event is
 // attributed to a request.
 import http from 'node:http';
@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed } from './checks.mjs';
 
 const { values: a } = parseArgs({ options: {
   api: { type: 'string', default: 'ollama' },
@@ -32,6 +33,7 @@ const { values: a } = parseArgs({ options: {
   phases: { type: 'string', default: 'cold,warm,consecutive,sustained' },
   server: { type: 'string' }, gguf: { type: 'string' }, mmproj: { type: 'string' },
   label: { type: 'string' }, env: { type: 'string', multiple: true },
+  fresh: { type: 'boolean', default: false }, 'unload-wait': { type: 'string', default: '60' },
 } });
 const llama = a.api === 'llama-server';
 if (!a.ctx || !a.out || (llama && (!a.server || !a.gguf || !a.log))) {
@@ -54,18 +56,11 @@ let body = corpus; while (body.length < chars) body += '\n\n' + corpus;
 body = body.slice(0, chars);
 const ask = '\n\nList the five most important constraints stated in the text above, one line each.';
 
-const logSize = () => { try { return fs.statSync(logPath).size; } catch { return -1; } };
+// Log text between two positions, or '' when the window spans a rotation.
 function logText(from, to) {
-  const fd = fs.openSync(logPath, 'r'); const buf = Buffer.alloc(to - from);
-  fs.readSync(fd, buf, 0, buf.length, from); fs.closeSync(fd); return buf.toString('utf8');
-}
-function logEvents(from, to) {
-  if (from < 0 || to < from) return { deviceLost: null, runnerExit: null, logRotated: true };
-  if (to === from) return { deviceLost: 0, runnerExit: 0 };
-  const t = logText(from, to);
-  // Matches "device lost", "ErrorDeviceLost" and "DEVICE_LOST".
-  return { deviceLost: (t.match(/device[ _]?lost/gi) ?? []).length,
-    runnerExit: (t.match(/runner (?:terminated|exited|process has terminated)|exit status/gi) ?? []).length };
+  if (logWindowProblem(from, to) || to.size === from.size) return '';
+  const fd = fs.openSync(logPath, 'r'); const buf = Buffer.alloc(to.size - from.size);
+  fs.readSync(fd, buf, 0, buf.length, from.size); fs.closeSync(fd); return buf.toString('utf8');
 }
 
 function call(method, p, payload, { stream = false } = {}) {
@@ -120,7 +115,7 @@ async function startServer(reason) {
   const env = { ...process.env };
   for (const kv of a.env ?? []) { const i = kv.indexOf('='); env[kv.slice(0, i)] = kv.slice(i + 1); }
   const logFd = fs.openSync(logPath, 'a');
-  const t0 = performance.now(), from = logSize();
+  const t0 = performance.now(), from = logPosition(logPath);
   proc = spawn(a.server, args, { cwd: path.dirname(a.server), env, stdio: ['ignore', logFd, logFd], windowsHide: true });
   const me = proc;
   me.on('exit', code => { if (proc === me) { proc = null; emit({ kind: 'server-exit', ctx, code, at: new Date().toISOString() }); console.log(`server exit ${code}`); } });
@@ -130,7 +125,7 @@ async function startServer(reason) {
     const r = await call('GET', '/health'); if (r.status === 200) { ok = true; break; } await sleep(500);
   }
   if (!ok && proc === me) await stopServer();
-  const t = logText(from, logSize()), off = t.match(/offloaded (\d+)\/(\d+) layers to GPU/);
+  const t = logText(from, logPosition(logPath)), off = t.match(/offloaded (\d+)\/(\d+) layers to GPU/);
   const dev = t.match(/using device (\S+) \((.*?)\) (?:\(|-)/);
   emit({ kind: 'server-start', ctx, reason, ok, ms: Math.round(performance.now() - t0), offloaded: off ? `${off[1]}/${off[2]}` : null,
     fullyOnGpu: off ? off[1] === off[2] : null, device: dev ? `${dev[1]} (${dev[2]})` : null, at: new Date().toISOString() });
@@ -143,11 +138,11 @@ async function stopServer() {
   p.kill(); for (let i = 0; i < 60 && p.exitCode === null; i++) await sleep(250);
 }
 
-async function chat(phase, idx, prefix) {
+async function chat(phase, idx, prefix, extra = {}) {
   if (llama && !proc) { restarts++; await startServer(lastStartOk ? 'after-exit' : 'after-failed-start'); }
-  const from = logSize(), started = new Date().toISOString();
+  const from = logPosition(logPath), started = new Date().toISOString();
   if (llama && !proc) {
-    const rec = { kind: 'request', ctx, phase, idx, started, outcome: 'not_ready', status: null, error: 'server did not become ready', ms: 0, deviceLost: 0, runnerExit: 0 };
+    const rec = { kind: 'request', ctx, phase, idx, started, outcome: 'not_ready', status: null, error: 'server did not become ready', ms: 0, deviceLost: 0, runnerExit: 0, ...extra };
     emit(rec); console.log(`${phase}#${idx} not_ready`); return rec;
   }
   const content = prefix + body + ask;
@@ -157,7 +152,7 @@ async function chat(phase, idx, prefix) {
     : await call('POST', '/api/chat', { model: a.model, stream: true, think: false, truncate: false,
         messages: [{ role: 'user', content }], options: { num_ctx: ctx, num_predict: predict, temperature: 0, seed: 1 } }, { stream: true });
   if (llama) await sleep(200); // let the server flush its log before the window closes
-  const to = logSize(), b = r.body ?? {};
+  const to = logPosition(logPath), b = r.body ?? {};
   let outcome = 'success';
   if (r.err) outcome = r.err.code === 'ETIMEDOUT_CLIENT' ? 'timeout' : /ECONNRESET|socket hang up|aborted/i.test(r.err.code + r.err.message) ? 'reset' : /ECONNREFUSED/.test(r.err.code) ? 'refused' : 'error';
   else if (r.status !== 200) outcome = `http_${r.status}`;
@@ -178,7 +173,7 @@ async function chat(phase, idx, prefix) {
         doneReason: b.done_reason ?? null };
   const rec = { kind: 'request', ctx, phase, idx, started, outcome, status: r.status,
     error: outcome === 'success' ? undefined : sanitize(r.err?.message ?? b.error ?? JSON.stringify(b).slice(0, 200)),
-    ms: r.ms, ttftMs: r.ttftMs, ...m, ...logEvents(from, to) };
+    ms: r.ms, ttftMs: r.ttftMs, ...m, ...logEvents(logPath, from, to), ...extra };
   emit(rec);
   // Ollama reloads its runner after a device loss; do the same so the next
   // request measures recovery rather than a server left on a lost device.
@@ -198,30 +193,34 @@ async function placement(phase) {
   emit(rec); return rec;
 }
 
+// Unloads every loaded model, so the cold request starts with the GPU free.
+// Confirmed only by a successful /api/ps response that lists no model; a
+// failed or malformed response is never read as "nothing loaded".
 async function unload() {
-  if (llama) { await stopServer(); return true; }
-  await call('POST', '/api/chat', { model: a.model, messages: [], keep_alive: 0 });
-  for (let i = 0; i < 60; i++) {
-    const r = await call('GET', '/api/ps');
-    if (!(r.body?.models ?? []).length) return true;
+  if (llama) { await stopServer(); return { ok: true, psStatus: null }; }
+  let r = await call('GET', '/api/ps');
+  for (const m of r.body?.models ?? []) await call('POST', '/api/chat', { model: m.name ?? m.model, messages: [], keep_alive: 0 });
+  for (let i = 0; i < Number(a['unload-wait']); i++) {
+    r = await call('GET', '/api/ps');
+    if (unloadConfirmed(r)) return { ok: true, psStatus: r.status };
     await sleep(1000);
   }
-  return false;
+  return { ok: false, psStatus: r.status, error: sanitize(r.err?.message ?? JSON.stringify(r.body ?? null)) };
 }
 
 const phases = a.phases.split(',');
 const ver = llama ? null : await call('GET', '/api/version');
 emit({ kind: 'run', ctx, model: llama ? path.basename(a.gguf).slice(0, 19) : a.model, ollama: ver?.body?.version ?? null,
   server: llama ? path.basename(path.dirname(a.server)) : null, predict, fill: Number(a.fill),
-  promptChars: body.length + ask.length, minutes: Number(a.minutes), consecutive: Number(a.consecutive), at: new Date().toISOString() });
+  promptChars: body.length + ask.length, minutes: Number(a.minutes), consecutive: Number(a.consecutive), fresh: a.fresh, at: new Date().toISOString() });
 if (phases.includes('cold')) {
-  const unloaded = await unload(); emit({ kind: 'unload', ctx, ok: unloaded, at: new Date().toISOString() });
+  const u = await unload(); emit({ kind: 'unload', ctx, ...u, at: new Date().toISOString() });
   if (llama) await startServer('cold');
-  await chat('cold', 0, 'Run cold.\n\n'); await placement('cold');
+  await chat('cold', 0, 'Run cold.\n\n', { unloadConfirmed: u.ok }); await placement('cold');
 } else if (llama) await startServer('start');
 if (phases.includes('warm')) { await chat('warm', 0, 'Run warm.\n\n'); await placement('warm'); }
 if (phases.includes('consecutive')) {
-  for (let i = 0; i < Number(a.consecutive); i++) await chat('consecutive', i, 'Run consecutive.\n\n');
+  for (let i = 0; i < Number(a.consecutive); i++) await chat('consecutive', i, a.fresh ? `Run consecutive ${i} ${Date.now()}.\n\n` : 'Run consecutive.\n\n');
   await placement('consecutive');
 }
 if (phases.includes('sustained')) {

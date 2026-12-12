@@ -1,8 +1,8 @@
 # P1 Arc runtime baseline: procedure
 
-This is the harness for [slice S2](../../30-slices.md). The slice states the
-criteria and the qualification rule; this file states only how to run the
-harness. It uses Node built-ins only and talks to loopback servers alone.
+This is the harness for slices [S2 and S3](../../30-slices.md). The slices
+state the criteria and the qualification rule; this file states only how to
+run the harness. It uses Node built-ins only and talks to loopback servers alone.
 
 ## Run
 
@@ -36,10 +36,14 @@ The server is started with the arguments Ollama 0.40.21 gives its own
 
 Each run has four phases in order:
 
-1. **cold**: Ollama unloads with `keep_alive: 0` and waits until `/api/ps` is
-   empty; `llama-server` is stopped and started fresh. Then one request.
+1. **cold**: Ollama unloads every loaded model with `keep_alive: 0` and waits
+   up to `--unload-wait` seconds (default 60) for a successful `/api/ps`
+   response that lists no model; `llama-server` is stopped and started fresh.
+   Then one request. The cold request records `unloadConfirmed`; a failed or
+   malformed `/api/ps` response never counts as an unload.
 2. **warm**: one request.
-3. **consecutive**: `--consecutive` identical requests (default 20).
+3. **consecutive**: `--consecutive` requests (default 20). They are identical
+   unless `--fresh` gives each a unique prefix, as sustained requests have.
 4. **sustained**: back-to-back requests for `--minutes` (default 30). Each one
    has a unique prefix so the prompt cache cannot shorten it.
 
@@ -69,7 +73,10 @@ counted even when the next request succeeds.
 `deviceLost` counts lines matching `device[ _]?lost` (case-insensitive) in the
 server log written between the request's start and end offsets. That covers
 `device lost on Vulkan0`, `ErrorDeviceLost` and `DEVICE_LOST`. One loss can
-write several such lines, so the count is lines, not events. `runnerExit`
+write several such lines, so the count is lines, not events. A log position
+names the file as well as the offset; when the log is missing, or was replaced
+or truncated during the request, `deviceLost` is `null` with a `logProblem`
+of `missing` or `rotated`, and the summary reports it as unknown. `runnerExit`
 counts runner-exit lines in the same span.
 
 Ollama reloads its runner after a device loss or a hang. The harness does the
@@ -86,3 +93,17 @@ it comes from the `offloaded N/M layers to GPU` line of every server start.
 Raw JSONL and server logs stay in scratch space. Only the summary tables are
 committed, and `summarize.mjs` produces them. Error text is sanitised:
 addresses and local paths are replaced with placeholders.
+
+`summarize.mjs` ends with a qualification table per runtime and context,
+computed by `qualify()` in `checks.mjs`. A context fails it for a missing
+phase, any failed request, any device-lost line, unknown device loss, a cold
+phase without a confirmed unload, or any placement not fully on GPU.
+
+## Tests
+
+```powershell
+node --test design/evidence/p1-arc-baseline/
+```
+
+The tests cover the S3 checks, partly end to end against a fake loopback
+Ollama. They are not part of CI.

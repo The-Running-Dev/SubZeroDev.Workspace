@@ -12,6 +12,33 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-12 — S3: `gemma4:e4b` at 8K does not qualify; the device loss is not specific to the model
+
+Context: S2 qualified nothing on BEAST's Arc B580. S3 kept S2's driver
+(32.0.101.8331) and Ollama build (0.40.21, Vulkan) and changed only the model,
+to the installed `gemma4:e4b` (Q4_K_M) at 8K. The harness first gained two
+checks: device loss is unknown, not zero, when the log is missing or rotated,
+and the cold phase needs a successful empty `/api/ps`.
+[Evidence](evidence/2026-12-12-gemma4-e4b-8k-baseline.md).
+
+Chosen: `gemma4:e4b` at 8K does not qualify. Its first request, the cold
+request of the short check, lost the Vulkan device after 3072 of 5201 prompt
+tokens and returned HTTP 500. The full baseline did not run. Nothing on this
+GPU qualifies for LM2. The device loss now occurs with two models on one
+driver and one runtime, so a different model alone does not get past it.
+
+Rejected:
+- Running the rest of the short check or the full baseline: one device loss
+  already fails the rule, and S3 makes the full run conditional on a clean
+  short check.
+- Retrying the cold request: the harness never retries, and S2 already showed
+  that a pass after a device loss does not hold.
+- Trying a shorter prompt, another context or another driver here: S3 excludes
+  each, and each needs Ben's approval.
+
+Reversibility: cheap. Rerun the committed harness after any driver, runtime or
+model change.
+
 ### 2026-12-11 — P1: no runtime and context qualify for LM2; Arc B580 device loss is the blocker
 
 Context: S2 measured `qwen3.5:9b` (Q4_K_M), fully on the GPU, on BEAST's Arc
