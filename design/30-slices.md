@@ -281,6 +281,37 @@ variable. No model download, driver change or permanent setup change.
 Out of scope: LM2, other models or contexts, driver changes, model downloads,
 and permanent configuration changes.
 
+## S4 — Arc B580 driver change and the S2 Qwen repeat
+
+Status: todo
+Depends on: S3
+
+Authorised by Ben on 2026-12-12 after S3: a controlled driver change, then a
+repeat of the original `qwen3.5:9b` test. S2 and S3 lost the Vulkan device
+with two models on driver 32.0.101.8331, so the driver is the variable this
+slice changes. Ollama 0.40.21 and the installed models stay as they are.
+
+- S4.1 **Driver.** BEAST's Arc B580 moves from 32.0.101.8331 to Intel's
+  current WHQL Arc driver, downloaded from Intel and checked against Intel's
+  published checksum. The evidence records both versions, the file, its
+  checksum and how the change was rolled out.
+- S4.2 **Rollback.** Before the change, the evidence shows that the
+  32.0.101.8331 package stays in the Windows driver store, and names the
+  command that reinstalls it.
+- S4.3 **Short check.** A short `qwen3.5:9b` run at 8K on Ollama with fresh
+  prompts in every phase. The full repeat runs only if it completes without a
+  failure or device loss.
+- S4.4 **Repeat.** The S2 Ollama phases with the S3 harness and fresh prompts:
+  cold, warm, 20 consecutive requests and 30 minutes of sustained load, at 8K
+  and 16K, with 32K as a datapoint that is not a candidate. Every failure is
+  counted, including one followed by a successful request.
+- S4.5 **Result.** A dated evidence file records the fields S3.6 names and
+  states which contexts qualify on the new driver. A pass qualifies that exact
+  driver, runtime, model and context only.
+
+Out of scope: LM2, other models, llama.cpp builds, Ollama upgrades, model
+downloads, and rolling the driver back unless the new one breaks the display.
+
 ## Execution order
 
 Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
