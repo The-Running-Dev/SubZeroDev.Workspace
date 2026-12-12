@@ -312,6 +312,62 @@ slice changes. Ollama 0.40.21 and the installed models stay as they are.
 Out of scope: LM2, other models, llama.cpp builds, Ollama upgrades, model
 downloads, and rolling the driver back unless the new one breaks the display.
 
+## S5 — CPU-only control for the S4 Qwen repeat failures
+
+Status: todo
+Depends on: S4
+
+Planned at Ben's request on 2026-12-12, after S4. Running it on BEAST needs
+Ben's authorisation. S4 left one question open: whether the "token repeat
+limit reached" aborts come from the Arc GPU path or from `qwen3.5:9b` itself
+under the harness's greedy settings. This slice runs the same model, Ollama
+build and request settings with no layers on the GPU, so GPU placement is the
+only variable. No model download, driver change or permanent setup change.
+
+- S5.1 **CPU placement.** The harness can ask Ollama for no GPU layers on each
+  request (`num_gpu` 0), and its placement record then shows whether the model
+  is wholly outside VRAM. A run whose placement shows any VRAM use is invalid.
+  Tests cover the request option and the placement check, and fail against
+  the S4 harness.
+- S5.2 **Sustained by count.** Sustained load can be set as a number of
+  requests instead of minutes, because CPU requests are much slower and the
+  S4 failures followed request position, not time. A test covers it.
+- S5.3 **Same settings.** The evidence shows the requests match S4 run B in
+  everything but placement: model digest, corpus, fill, `--fresh`,
+  `temperature 0`, `seed 1`, `think: false` and 256 predicted tokens. Only the
+  client timeout may be raised, to fit CPU latency, and the value used is
+  recorded. The Ollama version is recorded; S4 failed on both 0.40.21 and
+  0.40.22.
+- S5.4 **Short check.** A cold request after a confirmed unload, and a warm
+  request, at 8K on CPU, to measure time per request. If the projected S5.5
+  run exceeds 8 hours, the slice stops and reports the projection.
+- S5.5 **8K control.** Cold, warm, 20 consecutive and 40 sustained requests at
+  8K on CPU, 62 in all. That covers both S4 onsets: run B failed from the warm
+  request, run A from about the 47th request of the runner's life. Every
+  failure is counted, including one followed by a successful request.
+- S5.6 **16K control.** Cold, warm and 20 consecutive requests at 16K on CPU,
+  only if the 8K control had no repeat-limit abort. Run B at 16K aborted 19 of
+  its 20 consecutive requests.
+- S5.7 **Reading, set before the run.**
+  - No repeat-limit abort on CPU: the aborts belong to the GPU path, the
+    driver or the Vulkan backend. This slice cannot tell which.
+  - A persistent run on CPU, where from one request on every request aborts
+    until the runner reloads: the S4 failure reproduces without the GPU, and
+    S4 is no evidence against the driver.
+  - Isolated aborts with no persistent run: inconclusive, with the count and
+    the request positions recorded.
+
+  Timeouts on CPU are reported separately and count towards none of these.
+- S5.8 **Result.** A dated evidence file records the fields S3.6 names, with
+  CPU placement in place of GPU placement, the outcome by request position,
+  and which S5.7 reading applies; the decision log records the reading. The
+  slice qualifies nothing for LM2. Whether CPU inference is an LM2 candidate
+  is not part of it.
+
+Out of scope: LM2, other models, GPU runs, llama.cpp builds, driver changes,
+Ollama upgrades or settings, model downloads, and changes to the sampler
+settings.
+
 ## Execution order
 
 Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
