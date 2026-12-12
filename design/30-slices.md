@@ -249,7 +249,7 @@ installs or upgrades, model downloads, and permanent configuration changes.
 
 ## S3 — gemma4:e4b 8K qualification on the Arc B580
 
-Status: todo
+Status: done
 Depends on: S2
 
 Authorised by Ben on 2026-12-12 as a follow-up to S2, which qualified no
