@@ -120,7 +120,7 @@ function Invoke-GatewayProbe {
 
     $healthStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $healthResponse = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/health" -Headers $headers -UseBasicParsing -TimeoutSec 5
+        $healthResponse = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/health/liveliness" -Headers $headers -UseBasicParsing -TimeoutSec 5
         $healthStopwatch.Stop()
         $result.gateway_health = [ordered]@{
             status_code = [int]$healthResponse.StatusCode
