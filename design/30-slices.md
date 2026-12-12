@@ -247,6 +247,40 @@ change.
 Out of scope: choosing the LM1 model (LM2), changing gateway routes, driver
 installs or upgrades, model downloads, and permanent configuration changes.
 
+## S3 — gemma4:e4b 8K qualification on the Arc B580
+
+Status: todo
+Depends on: S2
+
+Authorised by Ben on 2026-12-12 as a follow-up to S2, which qualified no
+configuration. Runs on BEAST against the installed `gemma4:e4b` at 8K, on the
+Intel driver and Ollama Vulkan build that S2 used, so the model is the only
+variable. No model download, driver change or permanent setup change.
+
+- S3.1 **Unknown device loss blocks qualification.** A request whose log
+  window cannot be read, because the log is missing or was rotated during the
+  request, reports device loss as unknown, not zero, and its context does not
+  qualify.
+- S3.2 **Cold needs a confirmed unload.** The cold phase is valid only if a
+  successful `/api/ps` response shows no model loaded before the cold request.
+  A failed response or an unconfirmed unload invalidates the cold phase, and
+  the context does not qualify.
+- S3.3 **Regression coverage.** Tests exercise S3.1 and S3.2 and fail against
+  the S2 harness. They run before any BEAST run.
+- S3.4 **Short check.** A short 8K run with fresh prompts in every phase. The
+  full baseline runs only if it completes without a failure or device loss.
+- S3.5 **Full baseline.** The S2 phases at 8K with fresh prompts: cold, warm,
+  20 consecutive requests and 30 minutes of sustained load. Every failure is
+  counted, including one followed by a successful request.
+- S3.6 **Result.** A dated evidence file records the model digest, driver and
+  runtime versions, GPU placement, completion counts, timeouts, resets, HTTP
+  failures, device losses, latency and throughput, and states whether
+  `gemma4:e4b` at 8K qualifies. A pass qualifies that exact configuration
+  only; `qwen3.5:9b` and `gemma4:12b` still need their own evidence.
+
+Out of scope: LM2, other models or contexts, driver changes, model downloads,
+and permanent configuration changes.
+
 ## Execution order
 
 Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
