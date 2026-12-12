@@ -1,6 +1,7 @@
 // Summarise bench.mjs JSONL output per runtime, context and phase as a Markdown table.
 // node summarize.mjs results-8k.jsonl [results-16k.jsonl ...]
 import fs from 'node:fs';
+import { qualify } from './checks.mjs';
 
 const rows = process.argv.slice(2).flatMap(f => fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
 const rt = r => r.runtime ?? 'ollama';
@@ -17,7 +18,10 @@ for (const [k, rs] of groups) {
   const [runtime, ctx, phase] = k.split('|');
   const ok = rs.filter(r => r.outcome === 'success');
   const fails = Object.entries(rs.filter(r => r.outcome !== 'success').reduce((m, r) => (m[r.outcome] = (m[r.outcome] ?? 0) + 1, m), {})).map(([o, n]) => `${o} × ${n}`).join(', ') || 'none';
-  const dl = rs.reduce((n, r) => n + (r.deviceLost ?? 0), 0);
+  // A request whose log window could not be read has unknown device loss, never zero.
+  const unknown = rs.filter(r => r.deviceLost == null && r.outcome !== 'not_ready').length;
+  const lost = rs.reduce((n, r) => n + (r.deviceLost ?? 0), 0);
+  const dl = unknown ? `${lost}, unknown for ${unknown}` : lost;
   const ms = rs.map(r => r.ms);
   const same = r => rt(r) === runtime && String(r.ctx) === ctx;
   // Ollama: /api/ps after the phase. llama-server: the offload line of every server start in the run.
@@ -32,5 +36,13 @@ if (starts.length) {
   for (const key of [...new Set(starts.map(s => `${rt(s)}|${s.ctx}`))]) {
     const ss = starts.filter(s => `${rt(s)}|${s.ctx}` === key), [runtime, ctx] = key.split('|');
     console.log(`| ${runtime} | ${ctx} | ${ss.length} | ${ss.filter(s => !s.ok).length} | ${ss.filter(s => s.reason === 'after-device-loss').length} | ${ss.filter(s => s.reason === 'after-timeout').length} | ${ss.filter(s => s.reason === 'after-exit').length} | ${[...new Set(ss.map(s => s.offloaded))].join(', ')} | ${[...new Set(ss.map(s => s.device))].join(', ')} |`);
+  }
+}
+const pairs = [...new Set(rows.filter(r => r.kind === 'request').map(r => `${rt(r)}|${r.ctx}`))];
+if (pairs.length) {
+  console.log('\n| runtime | ctx | qualifies | reasons |\n|---|---|---|---|');
+  for (const key of pairs) {
+    const [runtime, ctx] = key.split('|'), q = qualify(rows, runtime, ctx);
+    console.log(`| ${runtime} | ${ctx} | ${q.qualifies ? 'yes' : 'no'} | ${q.reasons.join('; ') || '–'} |`);
   }
 }
