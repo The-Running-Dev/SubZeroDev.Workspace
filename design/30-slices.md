@@ -283,7 +283,7 @@ and permanent configuration changes.
 
 ## S4 — Arc B580 driver change and the S2 Qwen repeat
 
-Status: todo
+Status: done
 Depends on: S3
 
 Authorised by Ben on 2026-12-12 after S3: a controlled driver change, then a

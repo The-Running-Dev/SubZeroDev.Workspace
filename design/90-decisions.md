@@ -12,6 +12,35 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-12 — S4: `qwen3.5:9b` does not qualify on driver 32.0.101.9261 either
+
+Context: S2 and S3 lost the Vulkan device on driver 32.0.101.8331 with two
+models. S4 changed only the driver, to 32.0.101.9261, and repeated the S2
+Ollama test. Ollama updated itself to 0.40.22 at the reboot, so the first full
+run changed two variables. Ben approved reinstalling 0.40.21, and the second
+full run, served by a plain `ollama serve`, is the driver-only result.
+[Evidence](evidence/2026-12-12-qwen-driver-9261.md).
+
+Chosen: no context qualifies. On 0.40.21, 8K had 255 failed requests and one
+device loss, 16K had 247 failed requests, and 32K had 119 failed requests and
+one device loss. Almost every failure was Ollama aborting a response for
+repeating tokens. The 0.40.22 run failed the same way. The new driver removed
+the immediate device loss but not the instability, so nothing on this GPU
+qualifies for LM2. The driver stays on 9261; the 8331 package is exported to
+`E:\Drivers\intel-arc-32.0.101.8331-rollback` because the installer removed
+it from the driver store.
+
+Rejected:
+- Recording the 0.40.22 run as the result: S4 holds Ollama fixed, and that run
+  changed the bundled llama.cpp build as well as the driver.
+- Rolling the driver back: S4 allows it only if the display breaks, and it
+  did not.
+- A CPU-only control run to separate model behaviour from a GPU fault: S4
+  excludes other backends, and it needs its own approval.
+
+Reversibility: cheap. Rerun the committed harness after any driver, runtime or
+model change; the rollback command is in the evidence.
+
 ### 2026-12-12 — S3: `gemma4:e4b` at 8K does not qualify; the device loss is not specific to the model
 
 Context: S2 qualified nothing on BEAST's Arc B580. S3 kept S2's driver
