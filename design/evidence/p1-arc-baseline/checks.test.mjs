@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { logPosition, logWindowProblem, logEvents, unloadConfirmed, qualify } from './checks.mjs';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed, qualify, ollamaOptions, placementOf, sustainedContinues, repeatAborts } from './checks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'p1-checks-'));
@@ -85,21 +85,51 @@ test('an unconfirmed unload invalidates the cold phase', () => {
   }
 });
 
+// --- S5.1, S5.2: CPU placement, sustained by count, repeat-limit aborts ---
+
+test('num_gpu is sent only when asked for, and 0 is sent', () => {
+  assert.deepEqual(ollamaOptions({ ctx: 8192, predict: 256 }), { num_ctx: 8192, num_predict: 256, temperature: 0, seed: 1 });
+  assert.equal(ollamaOptions({ ctx: 8192, predict: 256, numGpu: 0 }).num_gpu, 0);
+});
+
+test('placement is CPU only only when nothing is in VRAM', () => {
+  assert.equal(placementOf({ size: 10, size_vram: 0 }).cpuOnly, true);
+  assert.equal(placementOf({ size: 10, size_vram: 1 }).cpuOnly, false);
+  assert.equal(placementOf({ size: 10, size_vram: 10 }).fullyOnGpu, true);
+  assert.deepEqual([placementOf(undefined).cpuOnly, placementOf(undefined).fullyOnGpu], [null, null]);
+});
+
+test('sustained by count ignores the clock; by time ignores the count', () => {
+  assert.equal(sustainedContinues(2, { count: 3, end: 0, now: 1 }), true);
+  assert.equal(sustainedContinues(3, { count: 3, end: Infinity, now: 0 }), false);
+  assert.equal(sustainedContinues(99, { count: null, end: 2, now: 1 }), true);
+  assert.equal(sustainedContinues(0, { count: null, end: 1, now: 1 }), false);
+});
+
+test('repeat-limit aborts are counted by run position, with the longest run and persistence to the end', () => {
+  const ok = { kind: 'request', ctx: 8192, outcome: 'success' };
+  const ab = { kind: 'request', ctx: 8192, outcome: 'stream_error', error: 'prediction aborted, token repeat limit reached' };
+  const other = { kind: 'request', ctx: 8192, outcome: 'timeout', error: 'timeout' };
+  assert.deepEqual(repeatAborts([ok, ab, ok, other, ab, ab], 8192), { count: 3, positions: [2, 5, 6], longestRun: 2, persistsToEnd: true, timeouts: 1 });
+  assert.deepEqual(repeatAborts([ok, ab, ok], 8192), { count: 1, positions: [2], longestRun: 1, persistsToEnd: false, timeouts: 0 });
+  assert.deepEqual(repeatAborts([ok, ab, ok], 16384), { count: 0, positions: [], longestRun: 0, persistsToEnd: false, timeouts: 0 });
+});
+
 // --- End to end: bench.mjs against a fake loopback Ollama, then summarize.mjs ---
 
-function fakeOllama({ psStatus = 200 } = {}) {
-  let loaded = false;
+function fakeOllama({ psStatus = 200, seen = [] } = {}) {
+  let loaded = false, vram = 10;
   const server = http.createServer((req, res) => {
     let body = ''; req.on('data', c => body += c); req.on('end', () => {
       res.setHeader('content-type', 'application/json');
       if (req.url === '/api/version') return res.end('{"version":"fake"}');
       if (req.url === '/api/ps') {
         res.statusCode = psStatus;
-        return res.end(psStatus === 200 ? JSON.stringify({ models: loaded ? [{ name: 'm', model: 'm', size: 10, size_vram: 10, context_length: 512 }] : [] }) : '{"error":"ps failed"}');
+        return res.end(psStatus === 200 ? JSON.stringify({ models: loaded ? [{ name: 'm', model: 'm', size: 10, size_vram: vram, context_length: 512 }] : [] }) : '{"error":"ps failed"}');
       }
       const j = JSON.parse(body || '{}');
       if (j.keep_alive === 0) { loaded = false; return res.end('{"done":true}'); }
-      loaded = true;
+      loaded = true; seen.push(j); vram = j.options?.num_gpu === 0 ? 0 : 10;
       res.write('{"message":{"content":"x"},"done":false}\n');
       res.end('{"done":true,"done_reason":"stop","prompt_eval_count":10,"prompt_eval_duration":1000000,"eval_count":1,"eval_duration":1000000}\n');
     });
@@ -109,14 +139,14 @@ function fakeOllama({ psStatus = 200 } = {}) {
 const run = (file, args) => new Promise((resolve, reject) =>
   execFile(process.execPath, [path.join(here, file), ...args], { timeout: 60_000 }, (e, out, err) => e ? reject(new Error(err || e.message)) : resolve(out)));
 
-async function bench({ psStatus, logExists }) {
+async function bench({ psStatus, logExists, extra = ['--minutes', '0.01'], seen }) {
   const dir = tmp(), corpus = path.join(dir, 'corpus.md'), log = path.join(dir, 'server.log'), out = path.join(dir, 'r.jsonl');
   fs.writeFileSync(corpus, 'A constraint.\n');
   if (logExists) fs.writeFileSync(log, 'start\n');
-  const server = await fakeOllama({ psStatus });
+  const server = await fakeOllama({ psStatus, seen });
   try {
     await run('bench.mjs', ['--url', `http://127.0.0.1:${server.address().port}`, '--model', 'm', '--ctx', '512', '--out', out,
-      '--log', log, '--corpus', corpus, '--consecutive', '2', '--minutes', '0.01', '--unload-wait', '2', '--fresh']);
+      '--log', log, '--corpus', corpus, '--consecutive', '2', '--unload-wait', '2', '--fresh', ...extra]);
   } finally { server.close(); }
   const rows = fs.readFileSync(out, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   return { rows, summary: await run('summarize.mjs', [out]) };
@@ -140,4 +170,18 @@ test('end to end: a missing log is reported as unknown device loss', async () =>
   assert.ok(rows.filter(r => r.kind === 'request').every(r => r.deviceLost === null && r.logProblem === 'missing'));
   assert.match(summary, /\| cold \| 1 \| 1 \| none \| 0, unknown for 1 \|/);
   assert.match(summary, /\| ollama \| 512 \| no \| [^\n]*device loss unknown for \d+ request\(s\): log missing/);
+});
+
+test('end to end: --num-gpu 0 and --sustained-requests run a counted CPU-only control', async () => {
+  const seen = [];
+  const { rows, summary } = await bench({ psStatus: 200, logExists: true, seen, extra: ['--num-gpu', '0', '--sustained-requests', '3', '--minutes', '0'] });
+  const chats = seen.filter(j => j.messages?.length);
+  assert.equal(chats.length, 1 + 1 + 2 + 3);
+  assert.ok(chats.every(j => j.options.num_gpu === 0));
+  assert.equal(rows.filter(r => r.kind === 'request' && r.phase === 'sustained').length, 3);
+  const run = rows.find(r => r.kind === 'run');
+  assert.deepEqual([run.numGpu, run.sustainedRequests, run.timeoutS], [0, 3, 240]);
+  const places = rows.filter(r => r.kind === 'placement');
+  assert.ok(places.length && places.every(p => p.cpuOnly === true && p.sizeVram === 0));
+  assert.match(summary, /\| ollama \| 512 \| 0 \| – \| 0 \| no \|/);
 });

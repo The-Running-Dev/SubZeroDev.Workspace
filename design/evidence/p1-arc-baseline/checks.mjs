@@ -64,3 +64,32 @@ export function qualify(rows, runtime, ctx) {
   else if (!gpu.every(x => x === true)) reasons.push(`not fully on GPU in ${gpu.filter(x => x !== true).length} of ${gpu.length} placement(s)`);
   return { qualifies: reasons.length === 0, reasons };
 }
+
+// S5: Ollama request options. num_gpu is sent only when asked for; 0 asks for
+// no layers on the GPU. temperature 0 and seed 1 are the S2-S4 settings.
+export function ollamaOptions({ ctx, predict, numGpu = null }) {
+  return { num_ctx: ctx, num_predict: predict, temperature: 0, seed: 1, ...(numGpu != null ? { num_gpu: numGpu } : {}) };
+}
+
+// One /api/ps model entry as a placement record. CPU only means nothing in VRAM.
+export function placementOf(m) {
+  return { size: m?.size ?? null, sizeVram: m?.size_vram ?? null, contextLength: m?.context_length ?? null,
+    fullyOnGpu: m ? m.size_vram === m.size : null, cpuOnly: m ? m.size_vram === 0 : null };
+}
+
+// Sustained load runs for a count of requests when one is given, else until the clock passes end.
+export function sustainedContinues(i, { count, end, now }) {
+  return count != null ? i < count : now < end;
+}
+
+// "token repeat limit reached" aborts for one context, by 1-based position in
+// run order. persistsToEnd: from the first abort of the final run, every
+// remaining request aborted. Timeouts are counted apart and are not aborts.
+const isRepeatAbort = r => r.outcome === 'stream_error' && /repeat limit/i.test(r.error ?? '');
+export function repeatAborts(rows, ctx) {
+  const reqs = rows.filter(r => r.kind === 'request' && String(r.ctx) === String(ctx));
+  const positions = []; let run = 0, longestRun = 0;
+  reqs.forEach((r, i) => { if (isRepeatAbort(r)) { positions.push(i + 1); run++; longestRun = Math.max(longestRun, run); } else run = 0; });
+  return { count: positions.length, positions, longestRun, persistsToEnd: run > 0,
+    timeouts: reqs.filter(r => r.outcome === 'timeout').length };
+}

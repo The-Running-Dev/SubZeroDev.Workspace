@@ -44,8 +44,14 @@ Each run has four phases in order:
 2. **warm**: one request.
 3. **consecutive**: `--consecutive` requests (default 20). They are identical
    unless `--fresh` gives each a unique prefix, as sustained requests have.
-4. **sustained**: back-to-back requests for `--minutes` (default 30). Each one
-   has a unique prefix so the prompt cache cannot shorten it.
+4. **sustained**: back-to-back requests for `--minutes` (default 30), or for
+   `--sustained-requests` requests when that is given. Each one has a unique
+   prefix so the prompt cache cannot shorten it.
+
+For Ollama, `--num-gpu N` sends `num_gpu` N in every request's options; S5
+uses 0 to keep the model off the GPU. Each placement record then also says
+whether the model is CPU only (`size_vram` 0), and `summarize.mjs` lists the
+"token repeat limit reached" aborts by position in run order.
 
 Each prompt is committed design text, cut to about 60% of the context
 (`--fill 0.8` at an assumed 3 characters per token; about 4 were measured).
