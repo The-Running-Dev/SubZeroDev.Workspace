@@ -12,6 +12,38 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-13 — LM2 runs on the CPU, and a model wholly on the CPU may be the default
+
+Context: P1 found no GPU runtime on the Arc B580 with driver 32.0.101.9261
+(S7 entry below), so LM2, step 2 of the execution order, has no GPU to run
+on. LM2's method required a default to be 100 % on the GPU, so a CPU run could
+never name one, and LM3 and production LM1 would stay blocked. S5 showed
+`qwen3.5:9b` serving every request on the CPU, at 203–372 s per request at 8K
+and 367–431 s at 16K, against LM1's 300-second deadline. The method lets Ben
+change thresholds before LM2 runs, and not after; no LM2 run has happened.
+
+Chosen: Ben's call. LM2's placement threshold becomes "wholly on one recorded
+device, 100 % GPU or 100 % CPU, at the recommended *C*"; a split never
+counts. Every LM2 request has a 1200-second timeout, the S5 value, which
+becomes LM1's default deadline for a CPU model. LM1 gains a device setting and
+sends `num_gpu` 0 for a CPU model. LM2 is planned as S8, the fixtures and
+checks, and S9, the CPU run.
+
+Rejected:
+- Keeping the GPU threshold and running LM2 on the CPU for correctness only:
+  it would name no default by construction, leaving LM3 and LM1 blocked until
+  a GPU runtime qualifies.
+- Keeping LM1's 300-second deadline for a CPU model: S5's requests took up to
+  431 s, so the deadline would turn most 16K calls into timeouts.
+- One slice for all of LM2: twenty-one or more fixtures with their checks, and
+  a run of about a day, do not fit one session.
+- Another driver or a GPU model first: 9261 is newer than any dated Intel
+  release found, and the device loss followed the card across two models and
+  two runtimes.
+
+Reversibility: cheap. No run has used the thresholds; a GPU runtime that
+qualifies later can rerun LM2 under the same rule.
+
 ### 2026-12-13 — S7.6 gains a fifth reading, added after the run, for repeats in runs that end on their own
 
 Context: S7's repeats fitted none of the four S7.6 readings set before the

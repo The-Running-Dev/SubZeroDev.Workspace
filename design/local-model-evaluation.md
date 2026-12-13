@@ -57,8 +57,10 @@ built exactly as `local_ask` would build it, with no tools and no agent loop.
   answer).
 - **Structured output:** the share of valid W6 outputs, both with and without
   Ollama's `format` schema.
-- **GPU placement and context:** `ollama ps` processor split at contexts 8192,
-  16384 and 32768. A size counts only if it is 100 % on the GPU.
+- **Placement and context:** `ollama ps` processor split at contexts 8192,
+  16384 and 32768. A size counts only if the model is wholly on one device,
+  100 % on the GPU or 100 % on the CPU; a split never counts. The device is
+  recorded with the result.
 - **Latency:**
   - Cold: the first request after an explicit unload (`keep_alive: 0`).
   - Warm: the median of later requests.
@@ -88,7 +90,7 @@ are never merged into one score:
   complete answer.
 - **Operational reliability:** for every request sent, whether it returned a
   complete answer, failed as a model (degenerate or truncated output), or
-  failed at runtime (HTTP 500, reset, timeout, device loss); plus GPU
+  failed at runtime (HTTP 500, reset, timeout, device loss); plus
   placement at each context size and cold and warm latency.
 
 A model that answers well when it answers, but often does not answer, is
@@ -103,8 +105,18 @@ recorded with the result.
 | Correctness | Acceptance passes on at least 70 % of all fixtures; a workload where it passes fewer than half its fixtures is named in the result as not suited to that model |
 | Correctness | At least 90 % of W6 outputs valid against the schema with `format`, and the byte bound honoured by every result |
 | Reliability | At least 98 % of requests sent return a complete answer |
-| Reliability | 100 % on the GPU at the recommended *C* |
+| Reliability | Wholly on one recorded device, 100 % GPU or 100 % CPU, at the recommended *C* |
 | Reliability | No device loss during the model's own runs, at the Ollama version under test |
+
+**Request timeout, fixed before the first run.** Every LM2 request has a
+1200-second client timeout, the value that fitted every CPU request in
+[S5](evidence/2026-12-13-qwen-cpu-control.md). A request that passes it is a
+runtime failure. If LM2 names a CPU default, this value becomes the tool's
+default deadline; Ben may change it before LM2 runs, and not after.
+
+The placement threshold and the timeout were amended on 2026-12-13, before
+any LM2 run, because P1 found no GPU runtime on the Arc B580 with driver
+32.0.101.9261 (decision log).
 
 **Decision rule:**
 
