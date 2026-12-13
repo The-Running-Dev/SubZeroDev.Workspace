@@ -482,6 +482,11 @@ driver.
     this driver, with or without Ollama.
   - Isolated repeats with no run: inconclusive, with the count and request
     positions recorded.
+  - Added after the run, on 2026-12-13, at Ben's decision, because the run
+    fitted none of the readings above. Repeats in runs of several requests
+    that end without a server restart, while most requests succeed: the
+    repeats occur on the Vulkan path on this driver without Ollama, but not
+    in S4's pattern. What starts and ends a run is not established.
 - S7.7 **Result.** A dated evidence file records the fields S3.6 names, the
   repeat counts by request position against S4 run B, and which S7.6
   readings apply; the decision log records it. A pass qualifies that exact

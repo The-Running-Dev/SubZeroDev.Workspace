@@ -12,6 +12,33 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-13 — S7.6 gains a fifth reading, added after the run, for repeats in runs that end on their own
+
+Context: S7's repeats fitted none of the four S7.6 readings set before the
+run: they came in runs of 3 to 26 requests, not in isolation, but the runs
+ended without a server restart and most requests succeeded, unlike S4's runs,
+which lasted until the runner reloaded. The S7 entry below recorded that they
+fitted neither the third nor the fourth reading. Ben chose to amend S7.6.
+
+Chosen: a fifth S7.6 reading, marked in `design/30-slices.md` as added after
+the run: repeats in runs that end without a restart, while most requests
+succeed, occur on the Vulkan path on this driver without Ollama but not in
+S4's pattern, and what starts and ends a run is not established. It applies
+to S7, and the evidence file, now version 2, names it. The S7 result is
+unchanged: no context qualifies, on device loss, and P1 found no runtime on
+this card and driver.
+
+Rejected:
+- Leaving the result as "fits neither": it was accurate, but it left the
+  run's one firm finding, that the repeats do not need Ollama, outside the
+  slice's own readings.
+- Widening the third reading to cover runs that end on their own: that would
+  rewrite a reading set before the run, so it would no longer show what was
+  predicted.
+- Reading the runs as isolated repeats (fourth reading): they are runs.
+
+Reversibility: cheap. The amendment is a marked bullet in one slice.
+
 ### 2026-12-13 — S7: standalone llama.cpp Vulkan does not qualify on driver 32.0.101.9261; P1 found no runtime on this card and driver
 
 Context: S4 ran `qwen3.5:9b` on driver 32.0.101.9261 only through Ollama's
