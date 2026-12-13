@@ -436,7 +436,7 @@ or settings, model downloads, and gateway routes.
 
 ## S7 — standalone llama.cpp Vulkan on driver 32.0.101.9261
 
-Status: todo
+Status: done
 Depends on: S6
 
 Planned at Ben's request on 2026-12-13, after S6. Running it on BEAST needs

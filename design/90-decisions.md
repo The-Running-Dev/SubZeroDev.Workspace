@@ -12,6 +12,41 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-13 — S7: standalone llama.cpp Vulkan does not qualify on driver 32.0.101.9261; P1 found no runtime on this card and driver
+
+Context: S4 ran `qwen3.5:9b` on driver 32.0.101.9261 only through Ollama's
+Vulkan builds, and S6's SYCL build never served. S7 ran the same model blob
+and projector on standalone llama.cpp Vulkan, release b13171 (the build S2
+used, digest checked), with the S6 harness unchanged: Ollama's sampling and a
+repeat counter matching Ollama 0.40.21's abort limit.
+[Evidence](evidence/2026-12-13-qwen-vulkan-9261.md).
+
+Chosen: the second S7.6 reading. The short check passed and every context
+ran the full S4 phases fully on the GPU, but the Vulkan device was lost four
+times at 8K, once at 16K and once at 32K, failing the request each time. 8K
+and 16K do not qualify; the driver change did not fix Vulkan device loss for
+llama.cpp either. The repeats fit neither the third nor the fourth reading as
+written: 21, 42 and 43 requests passed Ollama's limit at 8K, 16K and 32K, in
+runs of 3 to 26 requests that, unlike S4's, ended without a restart. They
+establish that the repeats occur on the Vulkan path without Ollama, at 9%,
+22% and 31% of requests against S4 run B's 74%, 96% and 97%. By S7.7, no
+context qualifies, so P1 found no runtime on this card and driver: Ollama's
+Vulkan builds (S4), llama.cpp SYCL (S6) and standalone llama.cpp Vulkan (S7)
+all fail on 32.0.101.9261. Nothing is qualified for LM2.
+
+Rejected:
+- Qualifying 8K on its success rate (227 of 231): S2.5 requires no failures
+  and no device loss, and S7.6 a run with no repeats.
+- Reading the repeat runs as S4's pattern (third reading): S4's ran until the
+  runner reloaded; these end on their own, and most requests succeed.
+- Reading them as inconclusive (fourth reading): they are runs, not isolated
+  requests, and they show the repeats do not depend on Ollama.
+- Tuning Vulkan or backend variables, or trying another build, to stop the
+  device loss: out of S7's scope, and b13171 is the newest ggml-org release.
+
+Reversibility: cheap. Rerun the committed harness against a later driver or
+build.
+
 ### 2026-12-13 — S6: llama.cpp SYCL does not serve on driver 32.0.101.9261
 
 Context: S5 placed the S4 `qwen3.5:9b` repeat-limit aborts on the Arc GPU
