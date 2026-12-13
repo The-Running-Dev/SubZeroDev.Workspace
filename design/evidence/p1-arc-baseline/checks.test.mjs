@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { logPosition, logWindowProblem, logEvents, unloadConfirmed, qualify, ollamaOptions, placementOf, sustainedContinues, repeatAborts } from './checks.mjs';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed, qualify, ollamaOptions, placementOf, sustainedContinues, repeatAborts, repeatCounter, OLLAMA_REPEAT_LIMIT, llamaSse, tokenText } from './checks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'p1-checks-'));
@@ -184,4 +184,56 @@ test('end to end: --num-gpu 0 and --sustained-requests run a counted CPU-only co
   const places = rows.filter(r => r.kind === 'placement');
   assert.ok(places.length && places.every(p => p.cpuOnly === true && p.sizeVram === 0));
   assert.match(summary, /\| ollama \| 512 \| 0 \| – \| 0 \| no \|/);
+});
+
+// --- S6: Ollama's repeat counter applied to llama-server's stream ---
+
+const feed = xs => { const c = repeatCounter(); xs.forEach(x => c.push(x)); return c; };
+
+test('the repeat counter reaches the limit only past 100 repeats, as Ollama 0.40.21 aborts', () => {
+  assert.equal(OLLAMA_REPEAT_LIMIT, 100);
+  const at = feed(['a', ...Array(100).fill('x'), 'x']);
+  assert.deepEqual([at.max, at.reached], [100, false]);
+  const past = feed(['a', ...Array(101).fill('x'), 'x']);
+  assert.deepEqual([past.max, past.reached], [101, true]);
+});
+
+test('the repeat counter trims whitespace, counts empty content, and resets on a new token', () => {
+  assert.equal(feed(['x', ' x', 'x\n']).max, 2);
+  assert.equal(feed([undefined, '']).max, 2);
+  assert.equal(feed(['x', 'x', 'y', 'y']).max, 1);
+});
+
+test('llama-server requests that reach the limit count as repeat-limit aborts by position', () => {
+  const req = (repeatReached, outcome = 'success') => ({ kind: 'request', ctx: 8192, outcome, repeatReached });
+  const r = repeatAborts([req(false), req(true), req(false), req(true), req(true)], 8192);
+  assert.deepEqual([r.count, r.positions, r.longestRun, r.persistsToEnd], [3, [2, 4, 5], 2, true]);
+});
+
+test('summarize shows the highest repeat count for llama-server and none for Ollama', async () => {
+  const f = path.join(tmp(), 'r.jsonl');
+  const rows = [
+    { kind: 'request', runtime: 'llamacpp-sycl', ctx: 8192, phase: 'warm', outcome: 'success', ms: 1, maxTokenRepeat: 7, repeatReached: false },
+    { kind: 'request', runtime: 'llamacpp-sycl', ctx: 8192, phase: 'warm', outcome: 'success', ms: 1, maxTokenRepeat: 140, repeatReached: true },
+    { kind: 'request', ctx: 8192, phase: 'warm', outcome: 'success', ms: 1 },
+  ];
+  fs.writeFileSync(f, rows.map(r => JSON.stringify(r)).join('\n'));
+  const out = await run('summarize.mjs', [f]);
+  assert.match(out, /\| llamacpp-sycl \| 8192 \| 1 \| 2 \| 0 \| yes \| 140 \|/);
+  assert.match(out, /\| ollama \| 8192 \| 0 \| – \| 0 \| no \| – \|/);
+});
+
+test('only llama-server events that carry text reach the repeat counter', () => {
+  const lines = [
+    'data: {"choices":[{"index":0,"delta":{"role":"assistant","content":null}}]}',
+    ...Array(102).fill('data: {"choices":[{"index":0,"delta":{"content":" the"}}]}'),
+    'data: {"choices":[{"index":0,"finish_reason":"length","delta":{}}]}',
+    'data: {"choices":[],"timings":{"predicted_n":102}}',
+    'data: [DONE]', ': keep-alive', 'data: {not json',
+  ];
+  const c = repeatCounter();
+  for (const l of lines) { const j = llamaSse(l); const s = j && tokenText(j); if (s != null) c.push(s); }
+  assert.deepEqual([c.max, c.reached], [101, true]);
+  assert.equal(llamaSse('data: [DONE]'), null);
+  assert.equal(tokenText(llamaSse(lines[0])), null);
 });

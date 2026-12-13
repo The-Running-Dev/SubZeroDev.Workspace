@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { logPosition, logWindowProblem, logEvents, unloadConfirmed, ollamaOptions, placementOf, sustainedContinues } from './checks.mjs';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed, ollamaOptions, placementOf, sustainedContinues, repeatCounter, llamaSse, tokenText } from './checks.mjs';
 
 const { values: a } = parseArgs({ options: {
   api: { type: 'string', default: 'ollama' },
@@ -71,14 +71,15 @@ function logText(from, to) {
 
 function call(method, p, payload, { stream = false } = {}) {
   return new Promise(resolve => {
-    const t0 = performance.now(); let ttft = null, buf = '', last = null, settled = false;
-    const done = r => { if (!settled) { settled = true; clearTimeout(timer); resolve({ ...r, ms: Math.round(performance.now() - t0), ttftMs: ttft }); } };
+    const t0 = performance.now(), rep = repeatCounter(); let ttft = null, buf = '', last = null, settled = false;
+    const done = r => { if (!settled) { settled = true; clearTimeout(timer); resolve({ ...r, ms: Math.round(performance.now() - t0), ttftMs: ttft, rep }); } };
     const onLine = line => {
       if (llama) {
-        if (!line.startsWith('data: ')) return; const d = line.slice(6).trim(); if (d === '[DONE]') return;
-        try { const j = JSON.parse(d); if (j.error) { last = { error: j.error.message ?? j.error }; return; }
+        const j = llamaSse(line); if (!j) return;
+        if (j.error) { last = { error: j.error.message ?? j.error }; return; }
+          const s = tokenText(j); if (s !== null) rep.push(s);
           if (ttft === null && j.choices?.[0]?.delta?.content) ttft = Math.round(performance.now() - t0);
-          if (j.choices?.[0]?.finish_reason || j.timings) last = { ...(last ?? {}), ...j }; } catch { }
+          if (j.choices?.[0]?.finish_reason || j.timings) last = { ...(last ?? {}), ...j };
       } else {
         try { const j = JSON.parse(line); last = j; if (ttft === null && j.message?.content) ttft = Math.round(performance.now() - t0); if (j.error) last = { error: j.error }; } catch { }
       }
@@ -170,7 +171,7 @@ async function chat(phase, idx, prefix, extra = {}) {
         evalTokens: t.predicted_n ?? null, evalMs: t.predicted_ms != null ? Math.round(t.predicted_ms) : null,
         promptTps: t.prompt_per_second != null ? +t.prompt_per_second.toFixed(1) : null,
         evalTps: t.predicted_per_second != null ? +t.predicted_per_second.toFixed(1) : null,
-        doneReason: b.choices?.[0]?.finish_reason ?? null }
+        doneReason: b.choices?.[0]?.finish_reason ?? null, maxTokenRepeat: r.rep.max, repeatReached: r.rep.reached }
     : { loadMs: b.load_duration ? Math.round(b.load_duration / 1e6) : null,
         promptTokens: b.prompt_eval_count ?? null, promptMs: b.prompt_eval_duration ? Math.round(b.prompt_eval_duration / 1e6) : null,
         evalTokens: b.eval_count ?? null, evalMs: b.eval_duration ? Math.round(b.eval_duration / 1e6) : null,
@@ -185,7 +186,7 @@ async function chat(phase, idx, prefix, extra = {}) {
   // request measures recovery rather than a server left on a lost device.
   // Ollama also reloads a runner that stops responding; restart after a timeout.
   if (llama && proc && (rec.deviceLost || outcome === 'timeout')) { restarts++; await stopServer(); await startServer(rec.deviceLost ? 'after-device-loss' : 'after-timeout'); }
-  console.log(`${phase}#${idx} ${outcome} ${r.status ?? '-'} ${r.ms}ms ttft=${r.ttftMs} p=${rec.promptTokens} e=${rec.evalTokens} ${rec.evalTps}t/s dl=${rec.deviceLost}`);
+  console.log(`${phase}#${idx} ${outcome} ${r.status ?? '-'} ${r.ms}ms ttft=${r.ttftMs} p=${rec.promptTokens} e=${rec.evalTokens} ${rec.evalTps}t/s dl=${rec.deviceLost}${llama ? ` rep=${rec.maxTokenRepeat}` : ''}`);
   return rec;
 }
 

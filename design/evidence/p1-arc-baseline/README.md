@@ -53,6 +53,14 @@ uses 0 to keep the model off the GPU. Each placement record then also says
 whether the model is CPU only (`size_vram` 0), and `summarize.mjs` lists the
 "token repeat limit reached" aborts by position in run order.
 
+llama.cpp has no such abort, so for `llama-server` the harness runs Ollama
+0.40.21's counter (`llm/llama_server.go`) over the stream: each event's text,
+whitespace trimmed, against the previous event's. Each request records the
+longest count as `maxTokenRepeat`; past 100 it sets `repeatReached`, the point
+where Ollama would have aborted, and `summarize.mjs` counts that request with
+the aborts. Only events that carry text are counted, so the role, finish and
+timings chunks of the OpenAI-style stream are skipped (S6).
+
 Each prompt is committed design text, cut to about 60% of the context
 (`--fill 0.8` at an assumed 3 characters per token; about 4 were measured).
 Each response is capped at 256 tokens with temperature 0 and seed 1. Ollama
@@ -112,4 +120,4 @@ node --test design/evidence/p1-arc-baseline/
 ```
 
 The tests cover the S3 checks, partly end to end against a fake loopback
-Ollama. They are not part of CI.
+Ollama, and the S6 repeat counter. They are not part of CI.

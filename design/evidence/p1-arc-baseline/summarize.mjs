@@ -47,10 +47,12 @@ if (pairs.length) {
     console.log(`| ${runtime} | ${ctx} | ${q.qualifies ? 'yes' : 'no'} | ${q.reasons.join('; ') || '–'} |`);
   }
 }
+// llama-server only: the highest count of Ollama's repeat counter in any request (S6).
+const maxRepeat = (runtime, ctx) => { const xs = rows.filter(x => x.kind === 'request' && rt(x) === runtime && String(x.ctx) === ctx && x.maxTokenRepeat != null).map(x => x.maxTokenRepeat); return xs.length ? Math.max(...xs) : '–'; };
 if (pairs.length) {
-  console.log('\n| runtime | ctx | repeat-limit aborts | positions in run order | timeouts | persists to end |\n|---|---|---|---|---|---|');
+  console.log('\n| runtime | ctx | repeat-limit aborts | positions in run order | timeouts | persists to end | highest repeat count |\n|---|---|---|---|---|---|---|');
   for (const key of pairs) {
     const [runtime, ctx] = key.split('|'), r = repeatAborts(rows.filter(x => rt(x) === runtime), ctx);
-    console.log(`| ${runtime} | ${ctx} | ${r.count} | ${r.positions.join(', ') || '–'} | ${r.timeouts} | ${r.persistsToEnd ? 'yes' : 'no'} |`);
+    console.log(`| ${runtime} | ${ctx} | ${r.count} | ${r.positions.join(', ') || '–'} | ${r.timeouts} | ${r.persistsToEnd ? 'yes' : 'no'} | ${maxRepeat(runtime, ctx)} |`);
   }
 }

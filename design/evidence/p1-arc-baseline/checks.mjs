@@ -82,10 +82,11 @@ export function sustainedContinues(i, { count, end, now }) {
   return count != null ? i < count : now < end;
 }
 
-// "token repeat limit reached" aborts for one context, by 1-based position in
+// "token repeat limit reached" aborts (Ollama) or repeats (llama-server) for one context, by 1-based position in
 // run order. persistsToEnd: from the first abort of the final run, every
 // remaining request aborted. Timeouts are counted apart and are not aborts.
-const isRepeatAbort = r => r.outcome === 'stream_error' && /repeat limit/i.test(r.error ?? '');
+// A llama-server request counts as one when its stream reached Ollama's limit (S6).
+const isRepeatAbort = r => (r.outcome === 'stream_error' && /repeat limit/i.test(r.error ?? '')) || r.repeatReached === true;
 export function repeatAborts(rows, ctx) {
   const reqs = rows.filter(r => r.kind === 'request' && String(r.ctx) === String(ctx));
   const positions = []; let run = 0, longestRun = 0;
@@ -93,3 +94,28 @@ export function repeatAborts(rows, ctx) {
   return { count: positions.length, positions, longestRun, persistsToEnd: run > 0,
     timeouts: reqs.filter(r => r.outcome === 'timeout').length };
 }
+
+// S6: Ollama 0.40.21 (llm/llama_server.go) compares each streamed event's
+// content, whitespace trimmed, with the previous one, and aborts with "token
+// repeat limit reached" once the count of repeats exceeds 100. llama.cpp has
+// no such abort, so the harness runs the same counter over llama-server's
+// stream and records the highest count.
+export const OLLAMA_REPEAT_LIMIT = 100;
+export function repeatCounter() {
+  let last = '', n = 0, max = 0;
+  return {
+    push(content) { const s = String(content ?? '').trim(); if (s === last) n++; else { last = s; n = 0; } if (n > max) max = n; },
+    get max() { return max; },
+    get reached() { return max > OLLAMA_REPEAT_LIMIT; },
+  };
+}
+
+// One line of llama-server's /v1/chat/completions stream as JSON, or null for
+// anything that is not a data event. The token text of an event, or null for
+// events that carry none (the role chunk, the finish chunk, the timings chunk):
+// only events with text are tokens to Ollama's counter.
+export function llamaSse(line) {
+  if (!line.startsWith('data: ')) return null; const d = line.slice(6).trim(); if (d === '[DONE]') return null;
+  try { return JSON.parse(d); } catch { return null; }
+}
+export function tokenText(j) { const s = j?.choices?.[0]?.delta?.content; return typeof s === 'string' ? s : null; }
