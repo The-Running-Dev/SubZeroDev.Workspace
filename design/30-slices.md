@@ -434,6 +434,65 @@ Out of scope: LM2, other models, llama.cpp Vulkan builds, building llama.cpp
 from source, installing llama.cpp or oneAPI, driver changes, Ollama upgrades
 or settings, model downloads, and gateway routes.
 
+## S7 — standalone llama.cpp Vulkan on driver 32.0.101.9261
+
+Status: todo
+Depends on: S6
+
+Planned at Ben's request on 2026-12-13, after S6. Running it on BEAST needs
+Ben's authorisation, and the download below needs its own. On driver
+32.0.101.9261, S4 ran `qwen3.5:9b` only through Ollama's Vulkan builds, and
+S6's SYCL build never served. Standalone llama.cpp Vulkan is the one P1
+runtime this driver has not been tested on. In S2, on driver 32.0.101.8331,
+the same build lost the device at both 8K and 16K. Intel lists 32.0.101.9261
+as its newest Arc driver on 2026-12-13, so this slice does not change the
+driver.
+
+- S7.1 **Build.** The ggml-org llama.cpp Windows Vulkan release b13171,
+  `llama-b13171-bin-win-vulkan-x64.zip`, the build S2 used, fetched to
+  session scratch space and checked against the SHA-256 digest S2 recorded.
+  It is not installed. It is still the newest ggml-org release on 2026-12-13,
+  so there is no fallback build: if it fails S7.3, the slice stops. The
+  evidence records the file, its size, its digest and the driver version.
+- S7.2 **Same harness as S6.** The repeat measure from S6.2 and Ollama's
+  sampling, read from the model's params blob as in S6, apply unchanged. No
+  harness change is planned; one that turns out to be needed gets tests that
+  fail against the S6 harness.
+- S7.3 **Short check.** A cold and a warm request at 8K, with fresh prompts,
+  on the same `qwen3.5:9b` blob and projector S2 loaded. The full run starts
+  only if the server becomes ready and both requests succeed fully on the GPU.
+  If it fails, the evidence records how each start and request failed.
+- S7.4 **Run.** On a passing short check: the S4 phases with fresh prompts,
+  cold, warm, 20 consecutive requests and 30 minutes of sustained load, at 8K
+  and 16K, with 32K as a datapoint that is not a candidate. Every failure,
+  timeout, server restart, device loss and repeat is counted, including one
+  followed by a successful request.
+- S7.5 **Same request settings.** The evidence shows what matches S4 run B
+  and S6, and what cannot, as S6.6 set out.
+- S7.6 **Reading, set before the run.**
+  - A context passes, with no repeats and no device loss: llama.cpp Vulkan
+    on this driver qualifies at that context, by the S2.5 rule. The S4
+    failures then belong to Ollama's builds or settings, not to the driver's
+    Vulkan support.
+  - Device losses that stop a context from passing, as in S2: the driver
+    change did not fix Vulkan device loss for llama.cpp either, and the
+    context does not qualify.
+  - Repeats in a run like S4's, where from one request on most requests
+    repeat until the server restarts: the repeats follow the Vulkan path on
+    this driver, with or without Ollama.
+  - Isolated repeats with no run: inconclusive, with the count and request
+    positions recorded.
+- S7.7 **Result.** A dated evidence file records the fields S3.6 names, the
+  repeat counts by request position against S4 run B, and which S7.6
+  readings apply; the decision log records it. A pass qualifies that exact
+  driver, build, model and context only. Whether LM2 runs on `llama-server`
+  instead of Ollama is a separate decision. If no context qualifies, the
+  decision log also records that P1 found no runtime on this card and driver.
+
+Out of scope: LM2, other models, other llama.cpp builds, building llama.cpp
+from source, installing llama.cpp, Vulkan or backend tuning variables, driver
+changes, Ollama upgrades or settings, model downloads, and gateway routes.
+
 ## Execution order
 
 Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
