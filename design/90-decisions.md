@@ -12,6 +12,37 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-13 — S8: a W7 pass also requires the instructed change
+
+Context: the method passes W7 when the project's tests pass and the diff touches
+only the named lines. An unchanged answer meets both.
+
+Chosen: each W7 fixture also states patterns the changed lines must and must not
+match. Ben chose this on 2026-12-13.
+
+Rejected: the two conditions alone, because a model that changes nothing would
+pass.
+
+Reversibility: cheap before S9 runs; expensive after, since results would have to
+be scored again.
+
+### 2026-12-13 — S8: how the automated checks read an answer
+
+Context: the method names what W2, W3, W4, W6 and W7 must show, not how a check
+reads it.
+
+Chosen: W2 and W4 ask for a fixed line format and match the description with
+patterns; W2 counts other findings without failing on them. W6 accepts only a
+response that is wholly JSON. W3 and W7 run the answer with `node --test` under
+Node's permission model. W7 tests are written for the fixtures.
+
+Rejected: a model as judge, which is a model run inside the check; the source
+projects' own test runners, which are dependencies this repository does not
+require; a container for generated code, for the same reason. Node 22 cannot deny
+network access, so that stays open.
+
+Reversibility: cheap before S9 runs; expensive after.
+
 ### 2026-12-13 — LM2 runs on the CPU, and a model wholly on the CPU may be the default
 
 Context: P1 found no GPU runtime on the Arc B580 with driver 32.0.101.9261
