@@ -314,7 +314,7 @@ downloads, and rolling the driver back unless the new one breaks the display.
 
 ## S5 — CPU-only control for the S4 Qwen repeat failures
 
-Status: todo
+Status: done
 Depends on: S4
 
 Planned at Ben's request on 2026-12-12, after S4. Running it on BEAST needs
