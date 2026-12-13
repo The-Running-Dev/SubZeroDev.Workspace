@@ -370,7 +370,7 @@ settings.
 
 ## S6 — llama.cpp SYCL on driver 32.0.101.9261
 
-Status: todo
+Status: done
 Depends on: S5
 
 Planned at Ben's request on 2026-12-13, after S5. Running it on BEAST needs

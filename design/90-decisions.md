@@ -12,6 +12,38 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-13 — S6: llama.cpp SYCL does not serve on driver 32.0.101.9261
+
+Context: S5 placed the S4 `qwen3.5:9b` repeat-limit aborts on the Arc GPU
+path, Intel's driver or llama.cpp's Vulkan backend. S6 moved the same model
+blob and projector to llama.cpp's SYCL backend, release b13171 (the build S2
+used, digest checked), which reaches the B580 through Level Zero instead of
+Vulkan. The harness gained a repeat counter matching Ollama 0.40.21's abort
+limit and sends the sampling Ollama sends.
+[Evidence](evidence/2026-12-13-qwen-sycl-9261.md).
+
+Chosen: the third reading S6.7 set before the run. In the S6.3 short check at
+8K, three server starts loaded 33 of 33 layers on the GPU and none became
+ready: two stopped at warm-up and logged nothing for 5 minutes, and the third
+lost the device in warm-up and exited. No request was sent. SYCL does not
+qualify at 8K; S6.3 gates the run, so 16K and 32K were not run, and the repeat
+question stays open. b13171 is still the newest ggml-org SYCL release, so
+S6.4's fallback had nothing to try and the slice stopped. S2 saw the same
+warm-up hangs on driver 32.0.101.8331. Nothing is qualified for LM2.
+
+Rejected:
+- Raising the harness's 5-minute readiness wait to get past warm-up: S6.3 is
+  the readiness test as planned, S2's hung starts logged nothing for 35
+  minutes, and the third start here lost the device inside 4 minutes. The
+  limit is recorded under "Not established" in the evidence instead.
+- Trying an older SYCL build than b13171: S6.4 names the current release, and
+  an older build is outside the slice.
+- Reading the hangs as evidence about the S4 repeats: no request ran, so they
+  say nothing about whether repeats follow the GPU across backends.
+
+Reversibility: cheap. Rerun the committed harness against a later SYCL build
+or driver.
+
 ### 2026-12-13 — S5: the S4 repeat-limit aborts belong to the Arc GPU path, not to the model
 
 Context: S4 left open whether the "token repeat limit reached" aborts came
