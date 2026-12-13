@@ -1,0 +1,10 @@
+{
+  "id": "w6-plugins-changelog",
+  "workload": "W6",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Plugins.GitHub",
+  "commit": "05e1606d95a8efc6dc341fdb0552f31e53e39897",
+  "path": "CHANGELOG.md",
+  "licence": "MIT",
+  "licenceFile": "licences/plugins.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev"
+}

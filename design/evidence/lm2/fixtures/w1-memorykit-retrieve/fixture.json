@@ -1,0 +1,14 @@
+{
+  "id": "w1-memorykit-retrieve",
+  "workload": "W1",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.MemoryKit",
+  "commit": "a11dce7426db46ddb0e0324fde56e048d3073409",
+  "path": [
+    "src",
+    "tests"
+  ],
+  "licence": "MIT",
+  "licenceFile": "licences/memorykit.txt",
+  "copyright": "Copyright (c) 2026 The-Running-Dev",
+  "scoredBy": "person"
+}

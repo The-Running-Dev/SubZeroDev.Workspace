@@ -1,0 +1,1 @@
+LINE 42: Math.max should be Math.min; it starts more workers than the limit, one per item.

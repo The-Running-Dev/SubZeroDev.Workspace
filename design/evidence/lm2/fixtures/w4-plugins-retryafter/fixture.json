@@ -1,0 +1,23 @@
+{
+  "id": "w4-plugins-retryafter",
+  "workload": "W4",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Plugins.GitHub",
+  "commit": "05e1606d95a8efc6dc341fdb0552f31e53e39897",
+  "path": "src/providers/github/retry-after.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/plugins.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev",
+  "seeded": {
+    "from": "until - now.getTime()",
+    "to": "until - now"
+  },
+  "check": {
+    "lines": [
+      30
+    ],
+    "patterns": [
+      "date",
+      "getTime|number|valueOf|millisecond|arithmetic|subtract"
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+export function calculateTechnologyResults(
+  processedData: ProcessedProjectData,
+  option: FilterOption,
+  totalProjects: number
+) {
+  if (option.key === 'all') {
+    return {
+      searchResultCount: processedData.categories.reduce(
+        (total, cat) =>
+          total +
+          cat.subCategories.reduce(
+            (subTotal, sub) => subTotal + sub.projects.length,
+            0
+          ),
+        0
+      ),
+      totalTechnologyProjects: totalProjects
+    };
+  } else {
+    let searchResultCount = 0;
+    processedData.categories.forEach((cat) => {
+      cat.subCategories.forEach((sub) => {
+        if (
+          option.key.endsWith(`-${sub.name}`) ||
+          (option.category &&
+            cat.category === option.category &&
+            sub.name === option.label)
+        ) {
+          searchResultCount += sub.projects.length;
+        }
+      });
+    });
+
+    const labelMatch = option.label.match(/\((\d+)\)$/);
+    const totalTechnologyProjects = labelMatch
+      ? parseInt(labelMatch[1])
+      : searchResultCount;
+
+    return { searchResultCount, totalTechnologyProjects };
+  }
+}

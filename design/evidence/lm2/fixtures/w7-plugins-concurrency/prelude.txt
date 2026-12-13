@@ -1,0 +1,9 @@
+export type Settled<T> =
+  | { readonly status: 'fulfilled'; readonly value: T }
+  | { readonly status: 'rejected'; readonly reason: unknown }
+  | { readonly status: 'skipped'; readonly reason: 'budget-stop' | 'cancelled' };
+
+export interface ConcurrentMapResult<T> {
+  readonly results: readonly Settled<T>[];
+  readonly stopped: boolean;
+}

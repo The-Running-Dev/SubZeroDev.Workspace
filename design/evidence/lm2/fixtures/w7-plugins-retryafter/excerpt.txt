@@ -1,0 +1,24 @@
+  1| export function parseRetryAfterMilliseconds(headers: Headers, now: Date): number | null {
+  2|   const value = headers.get('retry-after');
+  3|   if (value === null) return null;
+  4|   const trimmed = value.trim();
+  5|
+  6|   if (/^\d+$/.test(trimmed)) {
+  7|     const seconds = Number(trimmed);
+  8|     return Number.isSafeInteger(seconds) ? seconds * 1_000 : null;
+  9|   }
+ 10|
+ 11|   // Matched before parsing, deliberately. `Date.parse` is far more permissive than the
+ 12|   // grammar: it reads `-5` as a date in 2001 and `5.5` as one in 2001 too, so handing it
+ 13|   // anything non-numeric would turn a malformed header into "retry immediately" — the
+ 14|   // one answer a rate-limited server did not give. Anything else falls through to our
+ 15|   // own backoff, which is the safe default.
+ 16|   if (!IMF_FIXDATE.test(trimmed)) return null;
+ 17|   const until = Date.parse(trimmed);
+ 18|   if (Number.isNaN(until)) return null;
+ 19|   // A date already past means "retry now", not "wait a negative amount".
+ 20|   return Math.max(0, until - now.getTime());
+ 21| }
+ 22|
+ 23| /** RFC 9110 §5.6.7 IMF-fixdate — the form the specification requires senders to use. */
+ 24| const IMF_FIXDATE = /^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/;

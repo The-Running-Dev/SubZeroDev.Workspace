@@ -1,0 +1,9 @@
+```ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { supportedNode } from './runtime.ts';
+test('accepts a new version and refuses an old one', () => {
+  assert.equal(supportedNode('24.1.0'), true);
+  assert.equal(supportedNode('20.0.0'), false);
+});
+```

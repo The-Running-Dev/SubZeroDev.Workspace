@@ -1,0 +1,1 @@
+LINE 25: the protected path check runs after the copy, so the protected subtree is already overwritten when it throws.

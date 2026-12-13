@@ -1,0 +1,26 @@
+const WINDOWS_ABSOLUTE = /^(?:[A-Za-z]:[\\/]|[\\/]{2})/;
+
+export function confinedPath(root: string, relativePath: string): string {
+  const portable = relativePath.replaceAll('\\', '/');
+  if (
+    isAbsolute(relativePath) ||
+    WINDOWS_ABSOLUTE.test(relativePath) ||
+    portable.split('/').includes('..')
+  ) {
+    throw new Error(`Artifact path escapes its root: ${relativePath}`);
+  }
+  const resolvedRoot = resolve(root);
+  const candidate = resolve(resolvedRoot, portable);
+  if (!isWithin(resolvedRoot, candidate)) {
+    throw new Error(`Artifact path escapes its root: ${relativePath}`);
+  }
+  return candidate;
+}
+
+function isWithin(root: string, candidate: string): boolean {
+  const fromRoot = relative(root, candidate);
+  return (
+    fromRoot === '' ||
+    (fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot))
+  );
+}

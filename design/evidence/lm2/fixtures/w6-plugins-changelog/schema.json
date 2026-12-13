@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "packageVersion",
+    "published",
+    "addedEntries",
+    "commands"
+  ],
+  "properties": {
+    "packageVersion": {
+      "type": "string"
+    },
+    "published": {
+      "type": "boolean"
+    },
+    "addedEntries": {
+      "type": "integer"
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "w4-docstemplate-jwt",
+  "workload": "W4",
+  "repository": "https://github.com/The-Running-Dev/Docusaurus-Template",
+  "commit": "f3978720bbd32afcfb810ba5d46e8c1267dd5066",
+  "path": "src/utils/jwtUtils.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/docs.txt",
+  "copyright": "Copyright (c) 2025",
+  "seeded": {
+    "from": "Math.floor(Date.now() / 1000);\n  return payload.exp < currentTime;",
+    "to": "Math.floor(Date.now() / 1000;\n  return payload.exp < currentTime;"
+  },
+  "check": {
+    "lines": [
+      34
+    ],
+    "patterns": [
+      "paren|bracket|\\)",
+      "miss|unclosed|never closed|not closed|add|expect|unbalanced"
+    ]
+  }
+}

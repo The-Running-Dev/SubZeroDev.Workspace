@@ -1,0 +1,14 @@
+// tools/lib/runtime.ts
+export function supportedNode(version = process.versions.node): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+  return !!match && (Number(match[1]) > 22 || (Number(match[1]) === 22 && Number(match[2]) >= 18));
+}
+
+// Conventions, from tools/lib/runtime.test.ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+test('distinguishes a missing executable from a nonzero exit', () => {
+  assert.equal(run('agentkit-command-that-does-not-exist', []).found, false);
+  const failure = run(process.execPath, ['-e', 'process.stderr.write("failed"); process.exit(4)']);
+  assert.deepEqual(failure, { code: 4, stdout: '', stderr: 'failed', found: true });
+});

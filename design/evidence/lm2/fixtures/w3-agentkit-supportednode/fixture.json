@@ -1,0 +1,14 @@
+{
+  "id": "w3-agentkit-supportednode",
+  "workload": "W3",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.AgentKit",
+  "commit": "669cbfa61302de466614321eec2b83477cac5335",
+  "path": "tools/lib/runtime.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/agentkit.txt",
+  "copyright": "Copyright (c) 2026 Ben Richards",
+  "check": {
+    "module": "runtime.ts",
+    "testFile": "runtime.test.ts"
+  }
+}

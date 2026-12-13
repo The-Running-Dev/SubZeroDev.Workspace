@@ -1,0 +1,31 @@
+ids.ts(20,24): error TS2538: Type 'bigint' cannot be used as an index type.
+
+// ids.ts
+  1| import { randomBytes } from 'node:crypto';
+  2| import type { MemoryId } from './types.ts';
+  3|
+  4| const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  5| const ULID_PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
+  6|
+  7| // A ULID: 48 bits of milliseconds then 80 random bits, in Crockford base32.
+  8| export function newMemoryId(now: number = Date.now()): MemoryId {
+  9|   let time = '';
+ 10|   let ms = now;
+ 11|   for (let i = 0; i < 10; i++) {
+ 12|     time = CROCKFORD[ms % 32] + time;
+ 13|     ms = Math.floor(ms / 32);
+ 14|   }
+ 15|   const bytes = randomBytes(10);
+ 16|   let bits = 0n;
+ 17|   for (const byte of bytes) bits = (bits << 8n) | BigInt(byte);
+ 18|   let random = '';
+ 19|   for (let i = 0; i < 16; i++) {
+ 20|     random = CROCKFORD[bits & 31n] + random;
+ 21|     bits >>= 5n;
+ 22|   }
+ 23|   return time + random;
+ 24| }
+ 25|
+ 26| export function isMemoryId(value: unknown): value is MemoryId {
+ 27|   return typeof value === 'string' && ULID_PATTERN.test(value);
+ 28| }

@@ -1,0 +1,24 @@
+{
+  "id": "w7-plugins-concurrency",
+  "workload": "W7",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Plugins.GitHub",
+  "commit": "05e1606d95a8efc6dc341fdb0552f31e53e39897",
+  "path": "src/services/concurrency.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/plugins.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev",
+  "check": {
+    "module": "concurrency.ts",
+    "testFile": "concurrency.test.ts",
+    "start": 23,
+    "end": 34,
+    "mustContain": [
+      "const\\s+\\w+",
+      "status: 'skipped'"
+    ],
+    "mustNotContain": [
+      "status: 'skipped'[\\s\\S]*status: 'skipped'"
+    ],
+    "prelude": "prelude.txt"
+  }
+}

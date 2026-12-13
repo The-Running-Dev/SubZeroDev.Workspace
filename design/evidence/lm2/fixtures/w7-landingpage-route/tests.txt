@@ -1,0 +1,14 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { assertRoute, assertRoutePath, assertUniquePaths } from './route.ts';
+test('paths', () => {
+  for (const path of ['/', '/a/', '/a-b/c.d_e/']) assertRoutePath(path);
+  for (const path of ['a/', '/a', 1]) assert.throws(() => assertRoutePath(path), /must start and end/);
+  for (const path of ['/../', '/a/./', '/a%2f/', '//']) assert.throws(() => assertRoutePath(path), /invalid segment/);
+  assert.throws(() => assertRoutePath('/ok/b d/'), { message: "Route path '/ok/b d/' has an invalid segment 'b d'." });
+});
+test('routes', () => {
+  assertRoute({ path: '/a/', body: 'x' });
+  assert.throws(() => assertRoute({ path: '/a/' }), /exactly one/);
+  assert.throws(() => assertUniquePaths([{ path: '/a/' }, { path: '/a/' }]), /Duplicate/);
+});

@@ -1,0 +1,2 @@
+LINE: 35
+CAUSE: Date.now() returns a string.

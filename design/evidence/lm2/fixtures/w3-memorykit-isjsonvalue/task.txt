@@ -1,0 +1,1 @@
+Write a node:test file, `json.test.ts`, that tests `isJsonValue`. Import `{ isJsonValue }` from './json.ts', and otherwise only 'node:test' and 'node:assert/strict'. Do not write files or start processes. Follow the conventions of the existing tests shown. Answer with one code block holding the whole file.

@@ -1,0 +1,5 @@
+| Package | For | What it holds |
+| --- | --- | --- |
+| `SubZeroDev.PluginKit.Abstractions` | hosts and authors | Contract model, strict JSON, canonical JSON, the contract's JSON Schemas, the shared SemVer and range implementation |
+| `SubZeroDev.PluginKit.Hosting` | hosts | Passive discovery, package verification, resolution, policy, immutable installs with an atomic lock, process invocation, the `PluginHost` lifecycle |
+| `SubZeroDev.PluginKit.Authoring` | plugin authors | The required CLI surface (`PluginApp`), artifacts, logging, and `PackageBuilder` |
