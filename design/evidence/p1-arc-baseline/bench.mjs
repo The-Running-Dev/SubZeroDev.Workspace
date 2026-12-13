@@ -11,6 +11,7 @@
 // Common options: [--minutes 30] [--consecutive 20] [--timeout 240] [--predict 256]
 //   [--fill 0.8] [--phases cold,warm,consecutive,sustained] [--fresh] [--unload-wait 60]
 //   [--sustained-requests N] (sustained by count instead of --minutes)
+// llama-server only: [--params <Ollama params blob>] (sample as Ollama would with that model, S6.6)
 // Ollama only: [--num-gpu N] (sent as options.num_gpu on every request; 0 keeps the model off the GPU)
 //
 // Phases, in order: cold (model unloaded, or server freshly started), warm,
@@ -23,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { logPosition, logWindowProblem, logEvents, unloadConfirmed, ollamaOptions, placementOf, sustainedContinues } from './checks.mjs';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed, ollamaOptions, placementOf, sustainedContinues, repeatCounter, llamaSse, tokenText, ollamaSampling } from './checks.mjs';
 
 const { values: a } = parseArgs({ options: {
   api: { type: 'string', default: 'ollama' },
@@ -36,7 +37,7 @@ const { values: a } = parseArgs({ options: {
   server: { type: 'string' }, gguf: { type: 'string' }, mmproj: { type: 'string' },
   label: { type: 'string' }, env: { type: 'string', multiple: true },
   fresh: { type: 'boolean', default: false }, 'unload-wait': { type: 'string', default: '60' },
-  'num-gpu': { type: 'string' }, 'sustained-requests': { type: 'string' },
+  'num-gpu': { type: 'string' }, params: { type: 'string' }, 'sustained-requests': { type: 'string' },
 } });
 const llama = a.api === 'llama-server';
 if (!a.ctx || !a.out || (llama && (!a.server || !a.gguf || !a.log))) {
@@ -46,6 +47,10 @@ const ctx = Number(a.ctx), predict = Number(a.predict), timeoutMs = Number(a.tim
 const numGpu = a['num-gpu'] != null ? Number(a['num-gpu']) : null;
 const sustainedRequests = a['sustained-requests'] != null ? Number(a['sustained-requests']) : null;
 if (llama && numGpu != null) { console.error('--num-gpu is Ollama only'); process.exit(2); }
+if (!llama && a.params) { console.error('--params is llama-server only'); process.exit(2); }
+const sampling = !llama ? null : a.params
+  ? ollamaSampling(JSON.parse(fs.readFileSync(a.params, 'utf8')), { ctx, predict })
+  : { max_tokens: predict, temperature: 0, seed: 1 };
 const base = new URL(a.url ?? (llama ? 'http://127.0.0.1:18091' : 'http://127.0.0.1:11434'));
 if (!['127.0.0.1', '[::1]'].includes(base.hostname)) { console.error('loopback only'); process.exit(2); }
 const logPath = a.log ?? path.join(process.env.LOCALAPPDATA ?? '', 'Ollama', 'server.log');
@@ -71,14 +76,15 @@ function logText(from, to) {
 
 function call(method, p, payload, { stream = false } = {}) {
   return new Promise(resolve => {
-    const t0 = performance.now(); let ttft = null, buf = '', last = null, settled = false;
-    const done = r => { if (!settled) { settled = true; clearTimeout(timer); resolve({ ...r, ms: Math.round(performance.now() - t0), ttftMs: ttft }); } };
+    const t0 = performance.now(), rep = repeatCounter(); let ttft = null, buf = '', last = null, settled = false;
+    const done = r => { if (!settled) { settled = true; clearTimeout(timer); resolve({ ...r, ms: Math.round(performance.now() - t0), ttftMs: ttft, rep }); } };
     const onLine = line => {
       if (llama) {
-        if (!line.startsWith('data: ')) return; const d = line.slice(6).trim(); if (d === '[DONE]') return;
-        try { const j = JSON.parse(d); if (j.error) { last = { error: j.error.message ?? j.error }; return; }
+        const j = llamaSse(line); if (!j) return;
+        if (j.error) { last = { error: j.error.message ?? j.error }; return; }
+          const s = tokenText(j); if (s !== null) rep.push(s);
           if (ttft === null && j.choices?.[0]?.delta?.content) ttft = Math.round(performance.now() - t0);
-          if (j.choices?.[0]?.finish_reason || j.timings) last = { ...(last ?? {}), ...j }; } catch { }
+          if (j.choices?.[0]?.finish_reason || j.timings) last = { ...(last ?? {}), ...j };
       } else {
         try { const j = JSON.parse(line); last = j; if (ttft === null && j.message?.content) ttft = Math.round(performance.now() - t0); if (j.error) last = { error: j.error }; } catch { }
       }
@@ -154,7 +160,7 @@ async function chat(phase, idx, prefix, extra = {}) {
   const content = prefix + body + ask;
   const r = llama
     ? await call('POST', '/v1/chat/completions', { messages: [{ role: 'user', content }], stream: true,
-        max_tokens: predict, temperature: 0, seed: 1, cache_prompt: true }, { stream: true })
+        ...sampling, cache_prompt: true }, { stream: true })
     : await call('POST', '/api/chat', { model: a.model, stream: true, think: false, truncate: false,
         messages: [{ role: 'user', content }], options: ollamaOptions({ ctx, predict, numGpu }) }, { stream: true });
   if (llama) await sleep(200); // let the server flush its log before the window closes
@@ -170,7 +176,7 @@ async function chat(phase, idx, prefix, extra = {}) {
         evalTokens: t.predicted_n ?? null, evalMs: t.predicted_ms != null ? Math.round(t.predicted_ms) : null,
         promptTps: t.prompt_per_second != null ? +t.prompt_per_second.toFixed(1) : null,
         evalTps: t.predicted_per_second != null ? +t.predicted_per_second.toFixed(1) : null,
-        doneReason: b.choices?.[0]?.finish_reason ?? null }
+        doneReason: b.choices?.[0]?.finish_reason ?? null, maxTokenRepeat: r.rep.max, repeatReached: r.rep.reached }
     : { loadMs: b.load_duration ? Math.round(b.load_duration / 1e6) : null,
         promptTokens: b.prompt_eval_count ?? null, promptMs: b.prompt_eval_duration ? Math.round(b.prompt_eval_duration / 1e6) : null,
         evalTokens: b.eval_count ?? null, evalMs: b.eval_duration ? Math.round(b.eval_duration / 1e6) : null,
@@ -185,7 +191,7 @@ async function chat(phase, idx, prefix, extra = {}) {
   // request measures recovery rather than a server left on a lost device.
   // Ollama also reloads a runner that stops responding; restart after a timeout.
   if (llama && proc && (rec.deviceLost || outcome === 'timeout')) { restarts++; await stopServer(); await startServer(rec.deviceLost ? 'after-device-loss' : 'after-timeout'); }
-  console.log(`${phase}#${idx} ${outcome} ${r.status ?? '-'} ${r.ms}ms ttft=${r.ttftMs} p=${rec.promptTokens} e=${rec.evalTokens} ${rec.evalTps}t/s dl=${rec.deviceLost}`);
+  console.log(`${phase}#${idx} ${outcome} ${r.status ?? '-'} ${r.ms}ms ttft=${r.ttftMs} p=${rec.promptTokens} e=${rec.evalTokens} ${rec.evalTps}t/s dl=${rec.deviceLost}${llama ? ` rep=${rec.maxTokenRepeat}` : ''}`);
   return rec;
 }
 
@@ -217,7 +223,7 @@ const ver = llama ? null : await call('GET', '/api/version');
 emit({ kind: 'run', ctx, model: llama ? path.basename(a.gguf).slice(0, 19) : a.model, ollama: ver?.body?.version ?? null,
   server: llama ? path.basename(path.dirname(a.server)) : null, predict, fill: Number(a.fill),
   promptChars: body.length + ask.length, minutes: Number(a.minutes), consecutive: Number(a.consecutive), fresh: a.fresh,
-  numGpu, sustainedRequests, timeoutS: Number(a.timeout), at: new Date().toISOString() });
+  numGpu, sustainedRequests, sampling, timeoutS: Number(a.timeout), at: new Date().toISOString() });
 if (phases.includes('cold')) {
   const u = await unload(); emit({ kind: 'unload', ctx, ...u, at: new Date().toISOString() });
   if (llama) await startServer('cold');
