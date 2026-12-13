@@ -17,13 +17,17 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 Context: the method passes W7 when the project's tests pass and the diff touches
 only the named lines. An unchanged answer meets both.
 
-Chosen: each W7 fixture also states patterns the changed lines must and must not
-match. Ben chose this on 2026-12-13.
+Chosen: a W7 pass also requires the instructed change, checked against patterns
+each fixture states for the changed lines. The W7 row in
+`design/local-model-evaluation.md` is amended, before any LM2 run. Ben chose this
+on 2026-12-13.
 
-Rejected: the two conditions alone, because a model that changes nothing would
-pass.
+Rejected: the method's two conditions only, because a model that changes nothing
+would pass W7.
 
-Reversibility: cheap before S9 runs; expensive after, since results would have to
+Cost: a correct but unusual rewrite can fail.
+
+Reversibility: cheap until S9 runs; expensive after, since results would have to
 be scored again.
 
 ### 2026-12-13 — S8: how the automated checks read an answer

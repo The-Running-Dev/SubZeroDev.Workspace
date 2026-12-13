@@ -29,7 +29,7 @@ result is never a single fixture's result.
 | W4 | Compiler diagnostic explanation | A compiler or parser error with the lines it names | The cause and the line named match the known answer |
 | W5 | Documentation | A function or script with no documentation | Every parameter is documented and the description is correct (rubric) |
 | W6 | Structured text transform | Text to turn into JSON against a given schema | The output validates against the schema and matches the expected values |
-| W7 | Small precise refactor | 20–60 lines and an exact instruction | The project's tests pass, and the diff touches only the named lines |
+| W7 | Small precise refactor | 20–60 lines and an exact instruction | The instructed change is made, the project's tests pass, and the diff touches only the named lines |
 
 Fixtures are stored in the repository without private code, credentials,
 prompts from Ben's own sessions, or transcripts. A rubric is written before the
