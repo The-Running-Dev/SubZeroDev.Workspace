@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { logPosition, logWindowProblem, logEvents, unloadConfirmed, qualify, ollamaOptions, placementOf, sustainedContinues, repeatAborts, repeatCounter, OLLAMA_REPEAT_LIMIT, llamaSse, tokenText } from './checks.mjs';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed, qualify, ollamaOptions, placementOf, sustainedContinues, repeatAborts, repeatCounter, OLLAMA_REPEAT_LIMIT, llamaSse, tokenText, ollamaSampling } from './checks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'p1-checks-'));
@@ -236,4 +236,13 @@ test('only llama-server events that carry text reach the repeat counter', () => 
   assert.deepEqual([c.max, c.reached], [101, true]);
   assert.equal(llamaSse('data: [DONE]'), null);
   assert.equal(tokenText(llamaSse(lines[0])), null);
+});
+
+test('llama-server sampling follows Ollama defaults overlaid with the model params, at temperature 0 and seed 1', () => {
+  const qwen = { presence_penalty: 1.5, temperature: 1, top_k: 20, top_p: 0.95 };
+  assert.deepEqual(ollamaSampling(qwen, { ctx: 8192, predict: 256 }), { max_tokens: 256, temperature: 0, seed: 1,
+    top_k: 20, top_p: 0.95, min_p: 0, typical_p: 1, repeat_penalty: 1, repeat_last_n: 64,
+    presence_penalty: 1.5, frequency_penalty: 0, n_keep: 4 });
+  assert.equal(ollamaSampling({ repeat_last_n: -1 }, { ctx: 16384, predict: 8 }).repeat_last_n, 16384);
+  assert.equal(ollamaSampling(null, { ctx: 8192, predict: 8 }).presence_penalty, 0);
 });

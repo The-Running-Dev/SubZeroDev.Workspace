@@ -11,6 +11,7 @@
 // Common options: [--minutes 30] [--consecutive 20] [--timeout 240] [--predict 256]
 //   [--fill 0.8] [--phases cold,warm,consecutive,sustained] [--fresh] [--unload-wait 60]
 //   [--sustained-requests N] (sustained by count instead of --minutes)
+// llama-server only: [--params <Ollama params blob>] (sample as Ollama would with that model, S6.6)
 // Ollama only: [--num-gpu N] (sent as options.num_gpu on every request; 0 keeps the model off the GPU)
 //
 // Phases, in order: cold (model unloaded, or server freshly started), warm,
@@ -23,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { logPosition, logWindowProblem, logEvents, unloadConfirmed, ollamaOptions, placementOf, sustainedContinues, repeatCounter, llamaSse, tokenText } from './checks.mjs';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed, ollamaOptions, placementOf, sustainedContinues, repeatCounter, llamaSse, tokenText, ollamaSampling } from './checks.mjs';
 
 const { values: a } = parseArgs({ options: {
   api: { type: 'string', default: 'ollama' },
@@ -36,7 +37,7 @@ const { values: a } = parseArgs({ options: {
   server: { type: 'string' }, gguf: { type: 'string' }, mmproj: { type: 'string' },
   label: { type: 'string' }, env: { type: 'string', multiple: true },
   fresh: { type: 'boolean', default: false }, 'unload-wait': { type: 'string', default: '60' },
-  'num-gpu': { type: 'string' }, 'sustained-requests': { type: 'string' },
+  'num-gpu': { type: 'string' }, params: { type: 'string' }, 'sustained-requests': { type: 'string' },
 } });
 const llama = a.api === 'llama-server';
 if (!a.ctx || !a.out || (llama && (!a.server || !a.gguf || !a.log))) {
@@ -46,6 +47,10 @@ const ctx = Number(a.ctx), predict = Number(a.predict), timeoutMs = Number(a.tim
 const numGpu = a['num-gpu'] != null ? Number(a['num-gpu']) : null;
 const sustainedRequests = a['sustained-requests'] != null ? Number(a['sustained-requests']) : null;
 if (llama && numGpu != null) { console.error('--num-gpu is Ollama only'); process.exit(2); }
+if (!llama && a.params) { console.error('--params is llama-server only'); process.exit(2); }
+const sampling = !llama ? null : a.params
+  ? ollamaSampling(JSON.parse(fs.readFileSync(a.params, 'utf8')), { ctx, predict })
+  : { max_tokens: predict, temperature: 0, seed: 1 };
 const base = new URL(a.url ?? (llama ? 'http://127.0.0.1:18091' : 'http://127.0.0.1:11434'));
 if (!['127.0.0.1', '[::1]'].includes(base.hostname)) { console.error('loopback only'); process.exit(2); }
 const logPath = a.log ?? path.join(process.env.LOCALAPPDATA ?? '', 'Ollama', 'server.log');
@@ -155,7 +160,7 @@ async function chat(phase, idx, prefix, extra = {}) {
   const content = prefix + body + ask;
   const r = llama
     ? await call('POST', '/v1/chat/completions', { messages: [{ role: 'user', content }], stream: true,
-        max_tokens: predict, temperature: 0, seed: 1, cache_prompt: true }, { stream: true })
+        ...sampling, cache_prompt: true }, { stream: true })
     : await call('POST', '/api/chat', { model: a.model, stream: true, think: false, truncate: false,
         messages: [{ role: 'user', content }], options: ollamaOptions({ ctx, predict, numGpu }) }, { stream: true });
   if (llama) await sleep(200); // let the server flush its log before the window closes
@@ -218,7 +223,7 @@ const ver = llama ? null : await call('GET', '/api/version');
 emit({ kind: 'run', ctx, model: llama ? path.basename(a.gguf).slice(0, 19) : a.model, ollama: ver?.body?.version ?? null,
   server: llama ? path.basename(path.dirname(a.server)) : null, predict, fill: Number(a.fill),
   promptChars: body.length + ask.length, minutes: Number(a.minutes), consecutive: Number(a.consecutive), fresh: a.fresh,
-  numGpu, sustainedRequests, timeoutS: Number(a.timeout), at: new Date().toISOString() });
+  numGpu, sustainedRequests, sampling, timeoutS: Number(a.timeout), at: new Date().toISOString() });
 if (phases.includes('cold')) {
   const u = await unload(); emit({ kind: 'unload', ctx, ...u, at: new Date().toISOString() });
   if (llama) await startServer('cold');

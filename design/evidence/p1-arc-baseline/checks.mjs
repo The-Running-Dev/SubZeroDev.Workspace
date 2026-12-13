@@ -119,3 +119,17 @@ export function llamaSse(line) {
   try { return JSON.parse(d); } catch { return null; }
 }
 export function tokenText(j) { const s = j?.choices?.[0]?.delta?.content; return typeof s === 'string' ? s : null; }
+
+// S6.6: the sampling Ollama 0.40.21 sends to its llama-server for a request
+// with temperature 0 and seed 1 (llm/llama_server.go builds it from
+// api.DefaultOptions overlaid with the model's params blob). Given that blob,
+// llama-server requests sample as the S4 Ollama requests did.
+const OLLAMA_DEFAULTS = { top_k: 40, top_p: 0.9, min_p: 0, typical_p: 1, repeat_last_n: 64, repeat_penalty: 1,
+  presence_penalty: 0, frequency_penalty: 0, num_keep: 4 };
+export function ollamaSampling(params, { ctx, predict }) {
+  const o = { ...OLLAMA_DEFAULTS };
+  for (const k of Object.keys(o)) if (params?.[k] != null) o[k] = params[k];
+  return { max_tokens: predict, temperature: 0, seed: 1, top_k: o.top_k, top_p: o.top_p, min_p: o.min_p,
+    typical_p: o.typical_p, repeat_penalty: o.repeat_penalty, repeat_last_n: o.repeat_last_n < 0 ? ctx : o.repeat_last_n,
+    presence_penalty: o.presence_penalty, frequency_penalty: o.frequency_penalty, n_keep: o.num_keep };
+}

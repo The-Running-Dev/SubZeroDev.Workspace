@@ -34,6 +34,11 @@ The server is started with the arguments Ollama 0.40.21 gives its own
 `chatml` template without Jinja, the projector, and `--log-verbosity 4`.
 `-ngl 999` asks for every layer on the GPU.
 
+With `--params <Ollama params blob>`, each `llama-server` request also
+carries the sampling Ollama 0.40.21 sends its own `llama-server`: Ollama's
+defaults overlaid with the model's params, then temperature 0 and seed 1.
+Without it, requests carry only temperature 0 and seed 1, as in S2 (S6.6).
+
 Each run has four phases in order:
 
 1. **cold**: Ollama unloads every loaded model with `keep_alive: 0` and waits
