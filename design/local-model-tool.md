@@ -74,7 +74,8 @@ writes no file" rule is enforced by the runtime, not only by the code.
 
 Configuration comes only from its own environment variables, set at
 registration: the Ollama base URL (default `http://127.0.0.1:11434`), the model,
-the context size, the output reserve, the input limits and the call deadline.
+the device (GPU or CPU, as LM2 qualified it), the context size, the output
+reserve, the input limits and the call deadline.
 The model has no default: registration requires one. The server reads no `.env`
 file and no other environment variable. It runs with Claude Code's environment,
 whatever that holds, and reads, logs and forwards none of it.
@@ -225,9 +226,9 @@ Let *C* be the context size, *R* the output reserve (the most tokens the
 model may generate) and *T* the template reserve (the chat template plus the
 server's fixed instruction text, measured per model in LM2). Proposed
 defaults: *C* 16384, *R* 2048 and *T* 1024, with *C* at a size where LM2 showed
-the model fully on the GPU. *C* is at least 2048: Ollama 0.40.21 raises a
-smaller `num_ctx` to 2048, so a smaller *C* would make the budget below
-describe a context Ollama does not use.
+the model wholly on its configured device, the GPU or the CPU. *C* is at
+least 2048: Ollama 0.40.21 raises a smaller `num_ctx` to 2048, so a smaller
+*C* would make the budget below describe a context Ollama does not use.
 
 - **Input fits by construction.** `task` is at most 2048 UTF-8 bytes. `task`
   and `excerpt` together are at most *C* − *R* − *T* bytes (13312 with the
@@ -253,14 +254,17 @@ describe a context Ollama does not use.
   runtime that shifts rather than causing the stop. The byte preflight stays
   even so: it refuses before any request, and does not depend on either flag.
 - **Output never ends early unnoticed.** The request sets `num_predict` to *R*
-  and `num_ctx` to *C*. A result is a success only when Ollama returns
+  and `num_ctx` to *C*, and `num_gpu` to 0 when the configured device is the
+  CPU. A result is a success only when Ollama returns
   `done: true` and `done_reason: "stop"`. The output is also treated as
   truncated when `done_reason` is `"length"`, or when `prompt_eval_count` +
   `eval_count` reaches *C*. A truncated answer is an error, never a success.
 - **Thinking.** The request sets `think: false`. Any thinking text the model
   still returns is dropped, not passed on.
-- **Deadline.** Each call has one deadline, 300 seconds by default, counted
-  from when the server receives it. Queueing and model load count towards it.
+- **Deadline.** Each call has one deadline, counted from when the server
+  receives it: 300 seconds by default on the GPU, and on the CPU the LM2
+  request timeout, 1200 seconds unless Ben changes it before LM2 runs.
+  Queueing and model load count towards it.
 - **One at a time.** One call is in progress at a time, and up to two more wait
   in arrival order. A call beyond that gets `busy`. Ollama's own queue is
   shared with other clients, such as the gateway and Open WebUI, and counts
@@ -422,6 +426,6 @@ Each item below is checked by the slice that names it. It is not assumed.
 - That Ollama stops generating when the server closes the connection on
   timeout or cancellation (LM1.9, from Ollama's log).
 - The tokens-per-byte bound and *T* for each candidate model, the context size
-  that stays fully on the GPU, and whether `think: false` is honoured (LM2).
+  that stays wholly on one device, and whether `think: false` is honoured (LM2).
 - Whether a delegated task uses fewer Sonnet tokens than doing it directly
   (LM3).

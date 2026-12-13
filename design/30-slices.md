@@ -110,7 +110,8 @@ fake loopback Ollama that records each request it receives.
   unprompted stops the slice: it does not ship with a weaker claim.
 - LM1.6 **Inference outcomes against the fake.** Every generation request the
   fake receives carries `truncate: false`, `shift: false`, `think: false`,
-  `num_ctx` *C* and `num_predict` *R*. A successful call makes exactly 2
+  `num_ctx` *C* and `num_predict` *R*, and `num_gpu` 0 when the configured
+  device is the CPU. A successful call makes exactly 2
   requests: the model list, then one generation request. Each case below
   returns its category with the request count in the contract's *Failures*
   table, sends no second generation request and no retry, and the next call
@@ -173,6 +174,9 @@ fake loopback Ollama that records each request it receives.
 
 Method: [local model evaluation](local-model-evaluation.md), *LM2*. Not
 accepted yet. Runs before LM1's default recommendation and needs no LM1 code.
+Planned on 2026-12-13 as [S8](#s8--lm2-fixtures-and-acceptance-checks) and
+[S9](#s9--lm2-on-the-cpu), on the CPU, since P1 found no GPU runtime on this
+card and driver.
 
 - LM2.1 At least three independent fixtures per workload, their rubrics, and
   the eligibility thresholds are committed before any run, with no private
@@ -498,6 +502,82 @@ Out of scope: LM2, other models, other llama.cpp builds, building llama.cpp
 from source, installing llama.cpp, Vulkan or backend tuning variables, driver
 changes, Ollama upgrades or settings, model downloads, and gateway routes.
 
+## S8 — LM2 fixtures and acceptance checks
+
+Status: todo
+Depends on: S7
+
+Planned at Ben's request on 2026-12-13. LM2.1 as its own slice: the fixtures,
+rubrics and checks the method fixes before any run, so that results cannot
+shape them. Nothing runs a model. No download, and no run on BEAST.
+
+- S8.1 **Fixtures.** At least three independent fixtures for each of W1 to W7,
+  as the method defines a fixture and independence, under
+  `design/evidence/lm2/`. Each names its public repository, pinned commit and
+  licence. None holds private code, credentials, prompts from Ben's sessions or
+  transcripts.
+- S8.2 **Every excerpt fits.** `task` is at most 2048 UTF-8 bytes, and `task`
+  and `excerpt` together at most 13312 bytes, the LM1 budget at the proposed
+  *C*, *R* and *T*. A test checks every fixture.
+- S8.3 **Acceptance checks run without a person** where the workload allows:
+  W2, W3, W4, W6 and W7. W3 and W7 run their tests with a toolchain the
+  repository already requires, so no new dependency. W1 and W5 rubrics are
+  marked as scored by a person.
+- S8.4 **Every check has rejected something.** Each automated check accepts a
+  known-good answer and rejects a known-bad one for every fixture, and the
+  test report states both counts. W3 includes the seeded mutant its drafted
+  tests must fail on.
+- S8.5 **Budget fixtures.** The empty-excerpt request that measures *T*, and
+  the multibyte adversarial fixture for the tokens-per-byte bound.
+- S8.6 **Fixed before the run.** The thresholds, the request timeout and the
+  request settings S9 uses are the method's, at this slice's merge commit;
+  any change before S9 runs goes in the decision log.
+
+Out of scope: any model run, the S9 harness, LM1 code, and
+`qwen2.5-coder:14b`.
+
+## S9 — LM2 on the CPU
+
+Status: todo
+Depends on: S8
+
+Planned at Ben's request on 2026-12-13. Running it on BEAST needs Ben's
+authorisation. LM2.2 and LM2.3 on the CPU: P1 found no GPU runtime on the Arc
+B580 with driver 32.0.101.9261, and S5 showed `qwen3.5:9b` serving on the
+CPU with no aborts. The method's placement threshold accepts a model wholly on
+the CPU (decision log, 2026-12-13). No download, driver change, Ollama
+upgrade or permanent setup change; Ollama stays 0.40.21.
+
+- S9.1 **Harness.** Each fixture is one path-C request, built as `local_ask`
+  would build it: `num_ctx` *C*, `num_predict` *R*, `think: false`,
+  `truncate: false`, `shift: false` and `num_gpu` 0. Every request is
+  classified as success, model failure or runtime failure, with no retry, and
+  times out at the method's 1200 seconds. Tests against a fake Ollama cover
+  the request, the classification and the no-retry rule, and fail against
+  the S5 harness.
+- S9.2 **CPU placement.** Each model's placement record shows it wholly
+  outside VRAM, as S5.1 checked. A run with any VRAM use is invalid.
+- S9.3 **Short check.** Per model, a cold request after a confirmed unload and
+  a warm request on the largest W1 fixture, to measure time per request. If
+  the projected S9 run exceeds 36 hours, the slice stops and reports the
+  projection.
+- S9.4 **Runs.** `qwen3.5:9b`, `gemma4:12b` and `gemma4:e4b`, on their
+  installed digests, at *C* 16384, *R* 2048: every fixture 5 times at
+  `temperature` 0 with `seed` 1, then 5 times at the temperature `local_ask`
+  uses. LM1 sets none, so that is each model's default, recorded. W6 also
+  runs with and without Ollama's `format` schema.
+- S9.5 **Placement by context.** Placement at 8192, 16384 and 32768 per
+  model, as the method asks, with cold and warm latency.
+- S9.6 **Result.** A dated evidence file holds the correctness and reliability
+  tables, kept apart. The decision log names the default model, its device
+  (CPU), *C*, *R*, *T* and the deadline only if it meets every threshold in
+  both; otherwise it states that no candidate qualifies and which threshold
+  each missed. `qwen2.5-coder:14b` reads "not measured" unless Ben
+  authorises its download.
+
+Out of scope: GPU runs, LM1 code, LM3, driver changes, Ollama upgrades or
+settings, and changes to fixtures, rubrics or thresholds after the first run.
+
 ## Execution order
 
 Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
@@ -506,7 +586,9 @@ authorises none of them.
 1. **P1, runtime stability baseline**
    ([local-ai-proposals.md](local-ai-proposals.md#p1--arc-runtime-stability)).
    Device losses decide whether any later measurement means anything.
-2. **LM2, comparison of the installed models.** No download needed.
+2. **LM2, comparison of the installed models.** No download needed. Planned
+   on the CPU as S8 and S9, since P1 found no GPU runtime on this card and
+   driver.
 3. **P2, standalone local-first command**
    ([local-ai-proposals.md](local-ai-proposals.md#p2--standalone-local-command)).
 4. **LM1 prototype and LM3.** A disposable prototype is enough to measure
