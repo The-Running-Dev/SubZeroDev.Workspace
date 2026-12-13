@@ -368,6 +368,72 @@ Out of scope: LM2, other models, GPU runs, llama.cpp builds, driver changes,
 Ollama upgrades or settings, model downloads, and changes to the sampler
 settings.
 
+## S6 — llama.cpp SYCL on driver 32.0.101.9261
+
+Status: todo
+Depends on: S5
+
+Planned at Ben's request on 2026-12-13, after S5. Running it on BEAST needs
+Ben's authorisation, and each download below needs its own. S5 placed the S4
+`qwen3.5:9b` aborts on the Arc GPU path, in the driver or the Vulkan backend.
+This slice moves the same model to llama.cpp's SYCL backend, which reaches
+the GPU through Level Zero instead of Vulkan, on the driver S4 installed. In
+S2, on driver 32.0.101.8331, the SYCL build hung: it served one request, and
+two later starts stopped in warm-up. That ran on the old driver, before the
+harness restarted a hung server, so SYCL has no full-length counts.
+
+- S6.1 **Build.** The ggml-org llama.cpp Windows SYCL release b13171, the
+  build S2 used, fetched to session scratch space and checked against the
+  SHA-256 digest S2 recorded. It is not installed, and no oneAPI toolkit is
+  installed. The server runs with `SYCL_UR_USE_LEVEL_ZERO_V2=0` set for its
+  process only, as in S2. The evidence records the file, its size, its digest
+  and the driver version.
+- S6.2 **Repetition measure.** llama.cpp has no repeat-limit abort, so a
+  repeating answer runs on to the token limit instead of failing. For each
+  `llama-server` request, the harness records the longest run of identical
+  consecutive streamed tokens. A request whose run reaches the limit at
+  which Ollama 0.40.21 aborts, taken from its source and cited in the
+  evidence, counts as a repeat as S4 counted an abort. Tests cover the
+  measure and fail against the S5 harness.
+- S6.3 **Short check.** A cold and a warm request at 8K, with fresh prompts,
+  on the same `qwen3.5:9b` blob and projector S2 loaded. The full run starts
+  only if the server becomes ready and both requests succeed fully on the GPU.
+- S6.4 **Fallback build.** If b13171 fails S6.3, the current ggml-org SYCL
+  release gets the same short check, after Ben authorises its download. If
+  that fails too, the slice stops: SYCL does not serve on this driver, and
+  the evidence records how each start failed.
+- S6.5 **Run.** On the build that passed S6.3: the S4 phases with fresh
+  prompts, cold, warm, 20 consecutive requests and 30 minutes of sustained
+  load, at 8K and 16K, with 32K as a datapoint that is not a candidate. Every
+  failure, timeout, server restart and repeat is counted, including one
+  followed by a successful request.
+- S6.6 **Same request settings.** The evidence shows what matches S4 run B
+  (model digest, corpus, fill, `--fresh`, `temperature 0`, `seed 1`, 256
+  predicted tokens) and what cannot: the prompt template (`chatml` here,
+  Ollama's own template there) and the server flags the harness sets for
+  `llama-server`.
+- S6.7 **Reading, set before the run.**
+  - A context passes, with no repeats: SYCL on this driver qualifies at that
+    context, by the S2.5 rule. The S4 aborts then belong to the Vulkan path,
+    either Ollama's Vulkan backend or the driver's Vulkan support, and not to
+    the GPU or driver as a whole.
+  - Repeats in a run like S4's, where from one request on most requests
+    repeat until the server restarts: the failure follows the GPU and driver
+    across backends.
+  - Hangs or timeouts that stop a context from passing: SYCL does not
+    qualify there, and the repeat question stays open for that context.
+  - Isolated repeats with no run: inconclusive, with the count and request
+    positions recorded.
+- S6.8 **Result.** A dated evidence file records the fields S3.6 names, the
+  repeat counts by request position against S4 run B, and which S6.7 reading
+  applies; the decision log records it. A pass qualifies that exact driver,
+  build, model and context only. Whether LM2 runs on `llama-server` instead
+  of Ollama is a separate decision.
+
+Out of scope: LM2, other models, llama.cpp Vulkan builds, building llama.cpp
+from source, installing llama.cpp or oneAPI, driver changes, Ollama upgrades
+or settings, model downloads, and gateway routes.
+
 ## Execution order
 
 Agreed by Ben on 2026-12-11. Each step needs its own authorisation; this order
