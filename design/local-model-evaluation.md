@@ -108,6 +108,12 @@ recorded with the result.
 | Reliability | Wholly on one recorded device, 100 % GPU or 100 % CPU, at the recommended *C* |
 | Reliability | No device loss during the model's own runs, at the Ollama version under test |
 
+**Which answers count, fixed before the first run.** A model passes a fixture
+when at least 3 of its 5 answers at the temperature `local_ask` uses pass the
+acceptance check, sent without `format`. The temperature 0 runs measure
+repeatability only. The W6 validity threshold counts the answers at that
+temperature sent with `format`.
+
 **Request timeout, fixed before the first run.** Every LM2 request has a
 1200-second client timeout, the value that fitted every CPU request in
 [S5](evidence/2026-12-13-qwen-cpu-control.md). A request that passes it is a

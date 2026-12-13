@@ -1053,3 +1053,16 @@ Rejected (left open, not decided):
 Reversibility: cheap.
 
 ---
+
+### 2026-12-13 — LM2 prompt text and which answers decide a fixture
+Context: S9 needs a request built as `local_ask` would build it, and no
+instruction text had been written. The method also gave each fixture 10 answers
+and did not say which of them decide a pass. Ben chose both before any run.
+Chosen: the short system instruction in local-model-tool.md, then `task`, a
+blank line and `excerpt` in one user message. A fixture passes on at least 3 of
+the 5 default-temperature answers. W6 validity is counted on the
+default-temperature answers sent with `format`.
+Rejected: no instruction (more prose around answers, which fails W6 checks);
+a majority of all 10 answers (temperature 0 is not how `local_ask` runs);
+every answer (stricter than the method asks).
+Reversibility: cheap before the first run, not after it
