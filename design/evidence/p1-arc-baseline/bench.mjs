@@ -10,6 +10,8 @@
 //
 // Common options: [--minutes 30] [--consecutive 20] [--timeout 240] [--predict 256]
 //   [--fill 0.8] [--phases cold,warm,consecutive,sustained] [--fresh] [--unload-wait 60]
+//   [--sustained-requests N] (sustained by count instead of --minutes)
+// Ollama only: [--num-gpu N] (sent as options.num_gpu on every request; 0 keeps the model off the GPU)
 //
 // Phases, in order: cold (model unloaded, or server freshly started), warm,
 // consecutive (identical requests, or unique ones with --fresh), sustained
@@ -21,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { logPosition, logWindowProblem, logEvents, unloadConfirmed } from './checks.mjs';
+import { logPosition, logWindowProblem, logEvents, unloadConfirmed, ollamaOptions, placementOf, sustainedContinues } from './checks.mjs';
 
 const { values: a } = parseArgs({ options: {
   api: { type: 'string', default: 'ollama' },
@@ -34,12 +36,16 @@ const { values: a } = parseArgs({ options: {
   server: { type: 'string' }, gguf: { type: 'string' }, mmproj: { type: 'string' },
   label: { type: 'string' }, env: { type: 'string', multiple: true },
   fresh: { type: 'boolean', default: false }, 'unload-wait': { type: 'string', default: '60' },
+  'num-gpu': { type: 'string' }, 'sustained-requests': { type: 'string' },
 } });
 const llama = a.api === 'llama-server';
 if (!a.ctx || !a.out || (llama && (!a.server || !a.gguf || !a.log))) {
   console.error('--ctx and --out are required; llama-server also needs --server, --gguf and --log'); process.exit(2);
 }
 const ctx = Number(a.ctx), predict = Number(a.predict), timeoutMs = Number(a.timeout) * 1000;
+const numGpu = a['num-gpu'] != null ? Number(a['num-gpu']) : null;
+const sustainedRequests = a['sustained-requests'] != null ? Number(a['sustained-requests']) : null;
+if (llama && numGpu != null) { console.error('--num-gpu is Ollama only'); process.exit(2); }
 const base = new URL(a.url ?? (llama ? 'http://127.0.0.1:18091' : 'http://127.0.0.1:11434'));
 if (!['127.0.0.1', '[::1]'].includes(base.hostname)) { console.error('loopback only'); process.exit(2); }
 const logPath = a.log ?? path.join(process.env.LOCALAPPDATA ?? '', 'Ollama', 'server.log');
@@ -150,7 +156,7 @@ async function chat(phase, idx, prefix, extra = {}) {
     ? await call('POST', '/v1/chat/completions', { messages: [{ role: 'user', content }], stream: true,
         max_tokens: predict, temperature: 0, seed: 1, cache_prompt: true }, { stream: true })
     : await call('POST', '/api/chat', { model: a.model, stream: true, think: false, truncate: false,
-        messages: [{ role: 'user', content }], options: { num_ctx: ctx, num_predict: predict, temperature: 0, seed: 1 } }, { stream: true });
+        messages: [{ role: 'user', content }], options: ollamaOptions({ ctx, predict, numGpu }) }, { stream: true });
   if (llama) await sleep(200); // let the server flush its log before the window closes
   const to = logPosition(logPath), b = r.body ?? {};
   let outcome = 'success';
@@ -187,9 +193,7 @@ async function placement(phase) {
   if (llama) { emit({ kind: 'placement', ctx, phase, at: new Date().toISOString(), loaded: !!proc, note: 'llama-server: see server-start offloaded' }); return; }
   const r = await call('GET', '/api/ps');
   const m = (r.body?.models ?? []).find(x => x.name === a.model || x.model === a.model);
-  const rec = { kind: 'placement', ctx, phase, at: new Date().toISOString(), loaded: !!m,
-    size: m?.size ?? null, sizeVram: m?.size_vram ?? null, contextLength: m?.context_length ?? null,
-    fullyOnGpu: m ? m.size_vram === m.size : null };
+  const rec = { kind: 'placement', ctx, phase, at: new Date().toISOString(), loaded: !!m, ...placementOf(m) };
   emit(rec); return rec;
 }
 
@@ -212,7 +216,8 @@ const phases = a.phases.split(',');
 const ver = llama ? null : await call('GET', '/api/version');
 emit({ kind: 'run', ctx, model: llama ? path.basename(a.gguf).slice(0, 19) : a.model, ollama: ver?.body?.version ?? null,
   server: llama ? path.basename(path.dirname(a.server)) : null, predict, fill: Number(a.fill),
-  promptChars: body.length + ask.length, minutes: Number(a.minutes), consecutive: Number(a.consecutive), fresh: a.fresh, at: new Date().toISOString() });
+  promptChars: body.length + ask.length, minutes: Number(a.minutes), consecutive: Number(a.consecutive), fresh: a.fresh,
+  numGpu, sustainedRequests, timeoutS: Number(a.timeout), at: new Date().toISOString() });
 if (phases.includes('cold')) {
   const u = await unload(); emit({ kind: 'unload', ctx, ...u, at: new Date().toISOString() });
   if (llama) await startServer('cold');
@@ -225,7 +230,7 @@ if (phases.includes('consecutive')) {
 }
 if (phases.includes('sustained')) {
   const end = Date.now() + Number(a.minutes) * 60_000; let i = 0;
-  while (Date.now() < end) { await chat('sustained', i, `Run sustained ${i} ${Date.now()}.\n\n`); i++; if (i % 10 === 0) await placement('sustained'); }
+  while (sustainedContinues(i, { count: sustainedRequests, end, now: Date.now() })) { await chat('sustained', i, `Run sustained ${i} ${Date.now()}.\n\n`); i++; if (i % 10 === 0) await placement('sustained'); }
   await placement('sustained');
 }
 if (llama) { emit({ kind: 'restarts', ctx, count: restarts }); await stopServer(); }

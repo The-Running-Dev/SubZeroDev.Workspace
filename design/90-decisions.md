@@ -12,6 +12,35 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-13 — S5: the S4 repeat-limit aborts belong to the Arc GPU path, not to the model
+
+Context: S4 left open whether the "token repeat limit reached" aborts came
+from the Arc B580 path or from `qwen3.5:9b` itself under greedy decoding with
+`think: false`. S5 repeated S4 run B's requests on BEAST with no layers on the
+GPU (`num_gpu` 0): same model digest, Ollama 0.40.21 with llama.cpp 59b716523,
+corpus and sampler settings. Only the client timeout rose, to 1200 s.
+[Evidence](evidence/2026-12-13-qwen-cpu-control.md).
+
+Chosen: the first reading S5.7 set before the run. On CPU, 62 of 62 requests
+at 8K and 22 of 22 at 16K succeeded, with no repeat-limit abort and no
+timeout; every placement showed no VRAM use. In the same request positions,
+run B on the GPU aborted 9 at 8K and 19 at 16K. The aborts belong to the GPU
+path, Intel's driver or llama.cpp's Vulkan backend; S5 cannot tell which. S4
+therefore stands as evidence against that path, not against the model.
+Nothing is qualified for LM2.
+
+Rejected:
+- Reading the result as the model's own failure: nothing on CPU aborted,
+  including at positions where the GPU did.
+- Calling it inconclusive because the CPU run was shorter than S4's sustained
+  phase: S5.5 sized the run to cover both S4 onsets inside 8 hours, and the
+  reading was fixed before the run. The length limit is recorded under "Not
+  established" in the evidence instead.
+- Proposing CPU inference for LM2 on the strength of this run: S5 excludes
+  it, and at about 5 tokens a second it would need its own case.
+
+Reversibility: cheap. Rerun the committed harness with `--num-gpu 0`.
+
 ### 2026-12-12 — S4: `qwen3.5:9b` does not qualify on driver 32.0.101.9261 either
 
 Context: S2 and S3 lost the Vulkan device on driver 32.0.101.8331 with two

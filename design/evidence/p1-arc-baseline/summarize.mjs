@@ -1,7 +1,7 @@
 // Summarise bench.mjs JSONL output per runtime, context and phase as a Markdown table.
 // node summarize.mjs results-8k.jsonl [results-16k.jsonl ...]
 import fs from 'node:fs';
-import { qualify } from './checks.mjs';
+import { qualify, repeatAborts } from './checks.mjs';
 
 const rows = process.argv.slice(2).flatMap(f => fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
 const rt = r => r.runtime ?? 'ollama';
@@ -12,8 +12,8 @@ for (const r of rows.filter(r => r.kind === 'request')) {
   const k = `${rt(r)}|${r.ctx}|${r.phase}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r);
 }
 const yesNo = xs => xs.length ? (xs.every(Boolean) ? `yes (${xs.length}/${xs.length})` : `no (${xs.filter(Boolean).length}/${xs.length})`) : '–';
-console.log('| runtime | ctx | phase | requests | ok | failed (outcome × n) | device-lost lines | latency p50 / p95 / max s | TTFT p50 s | prompt tok | gen tok/s p50 | fully on GPU |');
-console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
+console.log('| runtime | ctx | phase | requests | ok | failed (outcome × n) | device-lost lines | latency p50 / p95 / max s | TTFT p50 s | prompt tok | gen tok/s p50 | fully on GPU | CPU only |');
+console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const [k, rs] of groups) {
   const [runtime, ctx, phase] = k.split('|');
   const ok = rs.filter(r => r.outcome === 'success');
@@ -28,7 +28,8 @@ for (const [k, rs] of groups) {
   const gpu = runtime === 'ollama'
     ? rows.filter(p => p.kind === 'placement' && same(p) && p.phase === phase).map(p => p.fullyOnGpu)
     : rows.filter(p => p.kind === 'server-start' && same(p)).map(p => p.fullyOnGpu);
-  console.log(`| ${runtime} | ${ctx} | ${phase} | ${rs.length} | ${ok.length} | ${fails} | ${dl} | ${sec(pct(ms, 0.5))} / ${sec(pct(ms, 0.95))} / ${sec(Math.max(...ms))} | ${sec(pct(ok.map(r => r.ttftMs), 0.5))} | ${pct(ok.map(r => r.promptTokens), 0.5) ?? '–'} | ${pct(ok.map(r => r.evalTps), 0.5) ?? '–'} | ${yesNo(gpu)} |`);
+  const cpu = rows.filter(p => p.kind === 'placement' && same(p) && p.phase === phase && 'cpuOnly' in p).map(p => p.cpuOnly);
+  console.log(`| ${runtime} | ${ctx} | ${phase} | ${rs.length} | ${ok.length} | ${fails} | ${dl} | ${sec(pct(ms, 0.5))} / ${sec(pct(ms, 0.95))} / ${sec(Math.max(...ms))} | ${sec(pct(ok.map(r => r.ttftMs), 0.5))} | ${pct(ok.map(r => r.promptTokens), 0.5) ?? '–'} | ${pct(ok.map(r => r.evalTps), 0.5) ?? '–'} | ${yesNo(gpu)} | ${yesNo(cpu)} |`);
 }
 const starts = rows.filter(r => r.kind === 'server-start');
 if (starts.length) {
@@ -44,5 +45,12 @@ if (pairs.length) {
   for (const key of pairs) {
     const [runtime, ctx] = key.split('|'), q = qualify(rows, runtime, ctx);
     console.log(`| ${runtime} | ${ctx} | ${q.qualifies ? 'yes' : 'no'} | ${q.reasons.join('; ') || '–'} |`);
+  }
+}
+if (pairs.length) {
+  console.log('\n| runtime | ctx | repeat-limit aborts | positions in run order | timeouts | persists to end |\n|---|---|---|---|---|---|');
+  for (const key of pairs) {
+    const [runtime, ctx] = key.split('|'), r = repeatAborts(rows.filter(x => rt(x) === runtime), ctx);
+    console.log(`| ${runtime} | ${ctx} | ${r.count} | ${r.positions.join(', ') || '–'} | ${r.timeouts} | ${r.persistsToEnd ? 'yes' : 'no'} |`);
   }
 }
