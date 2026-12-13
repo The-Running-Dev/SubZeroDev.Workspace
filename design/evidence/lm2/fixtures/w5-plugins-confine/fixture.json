@@ -1,0 +1,11 @@
+{
+  "id": "w5-plugins-confine",
+  "workload": "W5",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Plugins.GitHub",
+  "commit": "05e1606d95a8efc6dc341fdb0552f31e53e39897",
+  "path": "src/serialization/path-confinement.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/plugins.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev",
+  "scoredBy": "person"
+}

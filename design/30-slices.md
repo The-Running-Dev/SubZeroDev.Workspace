@@ -504,7 +504,7 @@ changes, Ollama upgrades or settings, model downloads, and gateway routes.
 
 ## S8 — LM2 fixtures and acceptance checks
 
-Status: todo
+Status: done
 Depends on: S7
 
 Planned at Ben's request on 2026-12-13. LM2.1 as its own slice: the fixtures,

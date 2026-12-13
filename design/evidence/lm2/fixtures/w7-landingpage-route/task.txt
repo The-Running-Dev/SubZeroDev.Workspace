@@ -1,0 +1,1 @@
+In lines 8-10, replace the `for` loop with a `find` over the same segments and one `if` that throws the same error for the segment found. Change no other line. Answer with one code block holding the whole excerpt after the change, without the line numbers.

@@ -1,0 +1,44 @@
+  1| export async function mapConcurrent<T, R>(
+  2|   items: readonly T[],
+  3|   worker: (item: T, index: number) => Promise<R>,
+  4|   options: {
+  5|     readonly limit: number;
+  6|     readonly shouldContinue?: () => boolean;
+  7|     readonly signal?: AbortSignal;
+  8|   },
+  9| ): Promise<ConcurrentMapResult<R>> {
+ 10|   if (!Number.isInteger(options.limit) || options.limit < 1) {
+ 11|     throw new RangeError('Concurrent map limit must be a positive integer.');
+ 12|   }
+ 13|
+ 14|   const results: Settled<R>[] = [];
+ 15|   let stopped = false;
+ 16|   // One iterator shared by every worker, so each `for` loop pulls the next unclaimed
+ 17|   // entry. `next()` is synchronous, so two workers can never take the same index, and
+ 18|   // the index travels with the item rather than being tracked alongside it.
+ 19|   const queue = items.entries();
+ 20|
+ 21|   const run = async (): Promise<void> => {
+ 22|     for (const [index, item] of queue) {
+ 23|       if (options.signal?.aborted) {
+ 24|         results[index] = { status: 'skipped', reason: 'cancelled' };
+ 25|         stopped = true;
+ 26|         continue;
+ 27|       }
+ 28|       if (options.shouldContinue?.() === false) {
+ 29|         results[index] = { status: 'skipped', reason: 'budget-stop' };
+ 30|         stopped = true;
+ 31|         continue;
+ 32|       }
+ 33|
+ 34|       try {
+ 35|         results[index] = { status: 'fulfilled', value: await worker(item, index) };
+ 36|       } catch (reason: unknown) {
+ 37|         results[index] = { status: 'rejected', reason };
+ 38|       }
+ 39|     }
+ 40|   };
+ 41|
+ 42|   await Promise.all(Array.from({ length: Math.min(options.limit, items.length) }, () => run()));
+ 43|   return { results, stopped };
+ 44| }

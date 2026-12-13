@@ -1,0 +1,2 @@
+Turn this table into an array with one object per row, in order. Copy each cell's text exactly, without backticks. Answer with the JSON only, matching this schema:
+{"type":"array","items":{"type":"object","additionalProperties":false,"required":["phase","command","writes"],"properties":{"phase":{"type":"string"},"command":{"type":"string"},"writes":{"type":"string"}}}}

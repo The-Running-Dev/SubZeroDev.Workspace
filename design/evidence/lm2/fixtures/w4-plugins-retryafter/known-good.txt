@@ -1,0 +1,2 @@
+LINE: 30
+CAUSE: now is a Date and cannot be subtracted from a number; use now.getTime().

@@ -1,0 +1,12 @@
+```ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PluginVersion, compareVersions } from './versioning.ts';
+const compare = (a: string, b: string) => compareVersions(PluginVersion.parse(a), PluginVersion.parse(b));
+test('orders releases and prereleases', () => {
+  assert.equal(compare('1.0.0', '1.0.1'), -1);
+  assert.equal(compare('1.0.0', '1.0.0-rc'), 1);
+  assert.equal(compare('1.0.0-rc.2', '1.0.0-rc.10'), -1);
+  assert.equal(compare('1.0.0+a', '1.0.0+b'), 0);
+});
+```

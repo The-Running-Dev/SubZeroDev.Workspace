@@ -1,0 +1,2 @@
+LINE: 20
+CAUSE: the index is a bigint, which cannot index a string; convert it with Number().

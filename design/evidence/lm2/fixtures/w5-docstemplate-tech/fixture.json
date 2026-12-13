@@ -1,0 +1,11 @@
+{
+  "id": "w5-docstemplate-tech",
+  "workload": "W5",
+  "repository": "https://github.com/The-Running-Dev/Docusaurus-Template",
+  "commit": "f3978720bbd32afcfb810ba5d46e8c1267dd5066",
+  "path": "src/components/Projects/utils/searchCalculations.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/docs.txt",
+  "copyright": "Copyright (c) 2025",
+  "scoredBy": "person"
+}

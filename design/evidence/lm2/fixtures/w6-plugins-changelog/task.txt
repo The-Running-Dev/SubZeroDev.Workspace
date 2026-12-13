@@ -1,0 +1,2 @@
+From this changelog excerpt give: the current package version; whether it has been published; the number of top-level bullets under "Added" shown; and the command names listed in the bullet that begins "Complete", in its order. Answer with the JSON only, matching this schema:
+{"type":"object","additionalProperties":false,"required":["packageVersion","published","addedEntries","commands"],"properties":{"packageVersion":{"type":"string"},"published":{"type":"boolean"},"addedEntries":{"type":"integer"},"commands":{"type":"array","items":{"type":"string"}}}}

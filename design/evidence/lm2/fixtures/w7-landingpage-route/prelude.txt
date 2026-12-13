@@ -1,0 +1,18 @@
+import type {
+  LandingPageBodyRoute,
+  LandingPageEntryRoute,
+  LandingPageRoute,
+} from "./index.js";
+
+type RouteFields = Partial<LandingPageEntryRoute & LandingPageBodyRoute>;
+
+/** A `<style>` element ends at this string, so CSS carrying it escapes the head. */
+const styleEnd = /<\/style/i;
+
+/**
+ * A route path becomes a filesystem path under the generated entry directory,
+ * so a segment that a path resolver treats as a traversal, or that carries a
+ * separator in any encoding, would write the document outside that directory.
+ * The allowed segment excludes `%`, so no percent-escape survives to decode.
+ */
+const segment = /^[A-Za-z0-9._-]+$/;

@@ -1,0 +1,1 @@
+Replace the `if` and the `return` in lines 18-20 with a single `return` statement using a conditional expression. Keep the comment between them. Change no other line. Answer with one code block holding the whole excerpt after the change, without the line numbers.

@@ -1,0 +1,22 @@
+{
+  "id": "w7-plugins-retryafter",
+  "workload": "W7",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Plugins.GitHub",
+  "commit": "05e1606d95a8efc6dc341fdb0552f31e53e39897",
+  "path": "src/providers/github/retry-after.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/plugins.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev",
+  "check": {
+    "module": "retry-after.ts",
+    "testFile": "retry-after.test.ts",
+    "start": 18,
+    "end": 20,
+    "mustContain": [
+      "return\\s[\\s\\S]*\\?"
+    ],
+    "mustNotContain": [
+      "\\bif\\s*\\("
+    ]
+  }
+}

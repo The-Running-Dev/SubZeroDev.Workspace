@@ -1,0 +1,23 @@
+{
+  "id": "w4-memorykit-ids",
+  "workload": "W4",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.MemoryKit",
+  "commit": "1a72e653f4428121e743ba9264573c51815428bf",
+  "path": "src/model/ids.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/memorykit.txt",
+  "copyright": "Copyright (c) 2026 The-Running-Dev",
+  "seeded": {
+    "from": "CROCKFORD[Number(bits & 31n)]",
+    "to": "CROCKFORD[bits & 31n]"
+  },
+  "check": {
+    "lines": [
+      20
+    ],
+    "patterns": [
+      "bigint",
+      "index|number|convert|Number\\("
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+| Phase | Command | Writes |
+|---|---|---|
+| Brief | `/interview`, or by hand | `00-brief.md` |
+| Interrogate | `/brief` | nothing |
+| Design | `/design` | `10-design.md`, `20-contract.md`, `90-decisions.md` |
+| Red team (optional) | `/redteam` | `design/redteam/<date>-<target>.md` |
+| Plan | `/plan` | `30-slices.md`, every slice `Status: todo` |
+| Build | `/next` | code, tests, one merged pull request per slice |

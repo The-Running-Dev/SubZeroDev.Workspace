@@ -1,0 +1,42 @@
+```ts
+export async function mapConcurrent<T, R>(
+  items: readonly T[],
+  worker: (item: T, index: number) => Promise<R>,
+  options: {
+    readonly limit: number;
+    readonly shouldContinue?: () => boolean;
+    readonly signal?: AbortSignal;
+  },
+): Promise<ConcurrentMapResult<R>> {
+  if (!Number.isInteger(options.limit) || options.limit < 1) {
+    throw new RangeError('Concurrent map limit must be a positive integer.');
+  }
+
+  const results: Settled<R>[] = [];
+  let stopped = false;
+  // One iterator shared by every worker, so each `for` loop pulls the next unclaimed
+  // entry. `next()` is synchronous, so two workers can never take the same index, and
+  // the index travels with the item rather than being tracked alongside it.
+  const queue = items.entries();
+
+  const run = async (): Promise<void> => {
+    for (const [index, item] of queue) {
+      const proceed = options.shouldContinue?.() !== false;
+      if (options.signal?.aborted || !proceed) {
+        results[index] = { status: 'skipped', reason: options.signal?.aborted ? 'cancelled' : 'budget-stop' };
+        stopped = true;
+        continue;
+      }
+
+      try {
+        results[index] = { status: 'fulfilled', value: await worker(item, index) };
+      } catch (reason: unknown) {
+        results[index] = { status: 'rejected', reason };
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(options.limit, items.length) }, () => run()));
+  return { results, stopped };
+}
+```

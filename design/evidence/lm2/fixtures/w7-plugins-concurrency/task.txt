@@ -1,0 +1,1 @@
+Merge the two skip branches, lines 23 to 32, into one: compute the skip reason in one `const` (abort takes precedence, and `shouldContinue` is not called once aborted), then one `if` that records the skip. Change no other line. Answer with one code block holding the whole excerpt after the change, without the line numbers.

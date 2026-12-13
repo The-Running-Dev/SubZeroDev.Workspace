@@ -1,0 +1,11 @@
+```ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { supportedNode } from './runtime.ts';
+test('accepts 22.18 and later, refuses earlier and malformed versions', () => {
+  assert.equal(supportedNode('22.18.0'), true);
+  assert.equal(supportedNode('23.0.0'), true);
+  assert.equal(supportedNode('22.17.9'), false);
+  assert.equal(supportedNode('22.18'), false);
+});
+```

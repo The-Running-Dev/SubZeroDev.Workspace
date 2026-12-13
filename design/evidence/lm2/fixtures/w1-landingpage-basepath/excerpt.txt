@@ -1,0 +1,159 @@
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index f93f336..5aa3c22 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -13,18 +13,20 @@ name: Deploy self-hosted landing page and docs
+ # and `merge` CLI commands consumed below via npx, pinned to the published
+ # version, the same way any external consumer's workflow would.
+ #
+-# Known limitation: the generic-mode shell hardcodes root-absolute paths —
+-# its nav links (`/`, `/changelog/`) and, more consequentially, its own
+-# stylesheet links (`/assets/szd-base.css`, `/assets/theme.css`). This
+-# repository has no custom domain, so the site deploys to the default GitHub
+-# Pages project subpath
++# Formerly a known, accepted limitation: the generic-mode shell hardcoded
++# root-absolute paths — its nav links (`/`, `/changelog/`) and, more
++# consequentially, its own stylesheet links (`/assets/szd-base.css`,
++# `/assets/theme.css`). This repository has no custom domain, so the site
++# deploys to the default GitHub Pages project subpath
+ # (https://the-running-dev.github.io/SubZeroDev.Platform.UI.LandingPage/)
+-# rather than a domain root, and every one of those paths resolves above the
+-# deployed site. So the landing page and `/changelog/` render as unstyled
+-# HTML with two dead nav links, not merely styled pages with dead links —
+-# the same reason GameEngine uses a custom domain. Left as a known, accepted
+-# limitation rather than worked around here. Only `--docs-url` below is
+-# caller-supplied and therefore base-prefixed to resolve correctly.
++# rather than a domain root, and every one of those paths resolved above the
++# deployed site — the same reason GameEngine uses a custom domain. Fixed via
++# a `--base-path` flag (issue #48); not yet wired in below because this step
++# installs the published package (`PACKAGE_VERSION`), which does not carry
++# the fix until a release ships. Add `--base-path
++# /SubZeroDev.Platform.UI.LandingPage/` to the "Build landing page" step
++# below once `PACKAGE_VERSION` is bumped to a release that includes it. See
++# design/90-decisions.md.
+ 
+ on:
+   push:
+diff --git a/src/cli.ts b/src/cli.ts
+index 549f200..9c25543 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -46,6 +46,7 @@ const parsed = parseArgs({
+     "repository-url": { type: "string" },
+     "canonical-url": { type: "string" },
+     "docs-url": { type: "string" },
++    "base-path": { type: "string" },
+     ref: { type: "string" },
+     repository: { type: "string" },
+     output: { type: "string" },
+@@ -74,6 +75,7 @@ const options: GenericOptions = {
+   repositoryUrl: parsed["repository-url"],
+   canonicalUrl: parsed["canonical-url"],
+   docsUrl: parsed["docs-url"],
++  basePath: parsed["base-path"],
+ };
+ 
+ const sourceMapArgument = process.argv
+diff --git a/src/generic.ts b/src/generic.ts
+index 2be42ac..087e9a7 100644
+--- a/src/generic.ts
++++ b/src/generic.ts
+@@ -23,6 +23,7 @@ export type GenericOptions = {
+   repositoryUrl?: string;
+   canonicalUrl?: string;
+   docsUrl?: string;
++  basePath?: string;
+ };
+ 
+ type MarkdownDocument = { source: string; path: string; html: string };
+@@ -156,6 +157,12 @@ async function readMarkdown(
+   };
+ }
+ 
++function normalizeBasePath(basePath: string | undefined): string {
++  if (!basePath) return "/";
++  const trimmed = basePath.trim().replace(/^\/*/, "/").replace(/\/*$/, "/");
++  return trimmed;
++}
++
+ function documentHtml(
+   title: string,
+   description: string,
+@@ -163,6 +170,7 @@ function documentHtml(
+   options: GenericOptions,
+   active: "home" | "changelog",
+ ): string {
++  const base = normalizeBasePath(options.basePath);
+   const canonical = options.canonicalUrl
+     ? `<link rel="canonical" href="${escapeHtml(options.canonicalUrl)}${active === "changelog" ? "changelog/" : ""}">`
+     : "";
+@@ -175,9 +183,9 @@ function documentHtml(
+   return `<!doctype html>
+ <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}">${canonical}
+-<link rel="stylesheet" href="/assets/szd-base.css"><link rel="stylesheet" href="/assets/theme.css"></head>
++<link rel="stylesheet" href="${escapeHtml(base)}assets/szd-base.css"><link rel="stylesheet" href="${escapeHtml(base)}assets/theme.css"></head>
+ <body><a class="szd-skip-link" href="#content">Skip to content</a><div class="szd-shell">
+-<header class="szd-header"><a class="szd-brand" href="/">${escapeHtml(title)}</a><nav class="szd-nav" aria-label="Site"><a href="/"${active === "home" ? ' aria-current="page"' : ""}>Home</a><a href="/changelog/"${active === "changelog" ? ' aria-current="page"' : ""}>Changelog</a>${docs}${repository}</nav></header>
++<header class="szd-header"><a class="szd-brand" href="${escapeHtml(base)}">${escapeHtml(title)}</a><nav class="szd-nav" aria-label="Site"><a href="${escapeHtml(base)}"${active === "home" ? ' aria-current="page"' : ""}>Home</a><a href="${escapeHtml(base)}changelog/"${active === "changelog" ? ' aria-current="page"' : ""}>Changelog</a>${docs}${repository}</nav></header>
+ <main id="content" class="szd-main"><article class="szd-article">${body}</article></main>
+ <footer class="szd-footer">Built with SubZeroDev.Platform.UI.LandingPage.</footer></div></body></html>`;
+ }
+diff --git a/test/generic.test.ts b/test/generic.test.ts
+index 3de53ac..91f5be1 100644
+--- a/test/generic.test.ts
++++ b/test/generic.test.ts
+@@ -106,6 +106,53 @@ describe("generic build", () => {
+     ).toContain("First release");
+   });
+ 
++  it("prefixes its own self-links with basePath, for subpath deploys", async () => {
++    const root = await fixture();
++    const outDir = join(root, "site", "dist");
++    await buildGeneric({
++      root,
++      readme: "README.md",
++      siteReadme: "site/README.md",
++      changelog: "CHANGELOG.md",
++      css: "site/theme.css",
++      publicDir: "site/public",
++      outDir,
++      basePath: "SubZeroDev.Platform.UI.LandingPage",
++    });
++    const home = await readFile(join(outDir, "index.html"), "utf8");
++    expect(home).toContain(
++      '<link rel="stylesheet" href="/SubZeroDev.Platform.UI.LandingPage/assets/szd-base.css">',
++    );
++    expect(home).toContain(
++      '<link rel="stylesheet" href="/SubZeroDev.Platform.UI.LandingPage/assets/theme.css">',
++    );
++    expect(home).toContain(
++      '<a class="szd-brand" href="/SubZeroDev.Platform.UI.LandingPage/">',
++    );
++    expect(home).toContain(
++      '<a href="/SubZeroDev.Platform.UI.LandingPage/changelog/"',
++    );
++  });
++
++  it("defaults basePath to root-absolute when omitted", async () => {
++    const root = await fixture();
++    const outDir = join(root, "site", "dist");
++    await buildGeneric({
++      root,
++      readme: "README.md",
++      siteReadme: "site/README.md",
++      changelog: "CHANGELOG.md",
++      css: "site/theme.css",
++      publicDir: "site/public",
++      outDir,
++    });
++    const home = await readFile(join(outDir, "index.html"), "utf8");
++    expect(home).toContain(
++      '/assets/szd-base.css"><link rel="stylesheet" href="/assets/theme.css"',
++    );
++    expect(home).toContain('<a class="szd-brand" href="/">');
++  });
++
+   it("rejects README files without exactly one level-one heading", async () => {
+     const root = await fixture();
+     await writeFile(

@@ -1,0 +1,14 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseRetryAfterMilliseconds } from './retry-after.ts';
+const now = new Date('2026-01-01T00:00:00Z');
+const parse = (value?: string) => parseRetryAfterMilliseconds(new Headers(value === undefined ? {} : { 'retry-after': value }), now);
+test('retry-after', () => {
+  assert.equal(parse(), null);
+  assert.equal(parse(' 5 '), 5000);
+  assert.equal(parse('-5'), null);
+  assert.equal(parse('99999999999999999999'), null);
+  assert.equal(parse('Thu, 01 Jan 2026 00:00:10 GMT'), 10000);
+  assert.equal(parse('Wed, 31 Dec 2025 23:59:00 GMT'), 0);
+  assert.equal(parse('Thu, 99 Jan 2026 00:00:10 GMT'), null);
+});

@@ -1,0 +1,28 @@
+// src/model/json.ts
+const MAX_DEPTH = 32;
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+// True when the value survives a JSON round trip unchanged: no undefined, functions,
+// non-finite numbers or class instances.
+export function isJsonValue(value: unknown, depth = 0): value is JsonValue {
+  if (depth > MAX_DEPTH) return false;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every((item) => isJsonValue(item, depth + 1));
+  if (isPlainObject(value))
+    return Object.values(value).every((item) => isJsonValue(item, depth + 1));
+  return false;
+}
+
+// Conventions of the tests in tests/
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+describe('isJsonValue', () => {
+  it('states one behaviour per case', () => { /* ... */ });
+});

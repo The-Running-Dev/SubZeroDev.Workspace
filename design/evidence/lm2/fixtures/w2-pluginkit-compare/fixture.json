@@ -1,0 +1,19 @@
+{
+  "id": "w2-pluginkit-compare",
+  "workload": "W2",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.PluginKit",
+  "commit": "60079c5cf5c48d3ebf381e6a7e0d38c563f19eff",
+  "path": "node/src/versioning.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/pluginkit.txt",
+  "copyright": "Copyright (c) 2026 AbsoluteZeroDev",
+  "check": {
+    "lines": [
+      11
+    ],
+    "patterns": [
+      "short|long|length|fewer|more identifiers",
+      "revers|invert|wrong|opposite|swap|backward|higher|greater|should|instead"
+    ]
+  }
+}

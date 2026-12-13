@@ -1,0 +1,21 @@
+[
+  {
+    "name": "SubZeroDev.PluginKit.Abstractions",
+    "audience": [
+      "hosts",
+      "authors"
+    ]
+  },
+  {
+    "name": "SubZeroDev.PluginKit.Hosting",
+    "audience": [
+      "hosts"
+    ]
+  },
+  {
+    "name": "SubZeroDev.PluginKit.Authoring",
+    "audience": [
+      "plugin authors"
+    ]
+  }
+]

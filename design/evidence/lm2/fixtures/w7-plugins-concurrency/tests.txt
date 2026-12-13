@@ -1,0 +1,18 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mapConcurrent } from './concurrency.ts';
+test('keeps input order and settles each item', async () => {
+  const out = await mapConcurrent([1, 2], async (n) => { if (n === 2) throw 'no'; return n * 10; }, { limit: 2 });
+  assert.deepEqual(out, { results: [{ status: 'fulfilled', value: 10 }, { status: 'rejected', reason: 'no' }], stopped: false });
+});
+test('skips when aborted without asking shouldContinue', async () => {
+  let asked = 0;
+  const out = await mapConcurrent([1], async (n) => n, { limit: 1, signal: AbortSignal.abort(), shouldContinue: () => { asked++; return false; } });
+  assert.deepEqual(out, { results: [{ status: 'skipped', reason: 'cancelled' }], stopped: true });
+  assert.equal(asked, 0);
+});
+test('skips on a budget stop', async () => {
+  const out = await mapConcurrent([1, 2], async (n) => n, { limit: 1, shouldContinue: () => false });
+  assert.deepEqual(out.results, [{ status: 'skipped', reason: 'budget-stop' }, { status: 'skipped', reason: 'budget-stop' }]);
+  assert.equal(out.stopped, true);
+});

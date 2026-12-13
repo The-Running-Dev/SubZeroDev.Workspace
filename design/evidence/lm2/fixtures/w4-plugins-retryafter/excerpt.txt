@@ -1,0 +1,37 @@
+retry-after.ts(30,30): error TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.
+
+// retry-after.ts
+  1| /**
+  2|  * `Retry-After` per RFC 9110 §10.2.3, which permits either delta-seconds or an
+  3|  * HTTP-date. GitHub sends delta-seconds today, but a proxy in front of it is free to
+  4|  * send the date form, and reading only digits would silently discard the one number
+  5|  * the server explicitly asked us to honour.
+  6|  *
+  7|  * The date form is why the requester takes a `Clock`: converting an absolute instant
+  8|  * into a delay needs the current time, and taking it from `Date.now()` directly
+  9|  * would make the backoff untestable without spending the wait.
+ 10|  */
+ 11| export function parseRetryAfterMilliseconds(headers: Headers, now: Date): number | null {
+ 12|   const value = headers.get('retry-after');
+ 13|   if (value === null) return null;
+ 14|   const trimmed = value.trim();
+ 15|
+ 16|   if (/^\d+$/.test(trimmed)) {
+ 17|     const seconds = Number(trimmed);
+ 18|     return Number.isSafeInteger(seconds) ? seconds * 1_000 : null;
+ 19|   }
+ 20|
+ 21|   // Matched before parsing, deliberately. `Date.parse` is far more permissive than the
+ 22|   // grammar: it reads `-5` as a date in 2001 and `5.5` as one in 2001 too, so handing it
+ 23|   // anything non-numeric would turn a malformed header into "retry immediately" — the
+ 24|   // one answer a rate-limited server did not give. Anything else falls through to our
+ 25|   // own backoff, which is the safe default.
+ 26|   if (!IMF_FIXDATE.test(trimmed)) return null;
+ 27|   const until = Date.parse(trimmed);
+ 28|   if (Number.isNaN(until)) return null;
+ 29|   // A date already past means "retry now", not "wait a negative amount".
+ 30|   return Math.max(0, until - now);
+ 31| }
+ 32|
+ 33| /** RFC 9110 §5.6.7 IMF-fixdate — the form the specification requires senders to use. */
+ 34| const IMF_FIXDATE = /^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
