@@ -539,7 +539,7 @@ Out of scope: any model run, the S9 harness, LM1 code, and
 ## S9 — LM2 on the CPU
 
 Status: todo
-Depends on: S8
+Depends on: S9
 
 Planned at Ben's request on 2026-12-13. Running it on BEAST needs Ben's
 authorisation. LM2.2 and LM2.3 on the CPU: P1 found no GPU runtime on the Arc
@@ -577,6 +577,124 @@ upgrade or permanent setup change; Ollama stays 0.40.21.
 
 Out of scope: GPU runs, LM1 code, LM3, driver changes, Ollama upgrades or
 settings, and changes to fixtures, rubrics or thresholds after the first run.
+
+## S10 — Shared local inference client
+
+Status: todo
+Depends on: S8
+
+Planned at Ben's request on 2026-12-14, for P2. Contract:
+[local-command.md](local-command.md), *Shape*, and the `local_ask` rules it
+points to. Implementation needs Ben's authorisation. Every count of requests
+is measured by a fake loopback Ollama that records each request.
+
+- S10.1 **Module.** One TypeScript module under `setup-llm/scripts/`, using
+  only Node built-ins, that takes a task, an excerpt, a model, a device and
+  the budget settings, and returns a success or one failure category. It has
+  no MCP or PowerShell code.
+- S10.2 **Request.** Every generation request carries `truncate: false`,
+  `shift: false`, `think: false`, `num_ctx` *C*, `num_predict` *R*, and
+  `num_gpu` 0 for the CPU, and names the model as `<name>:<tag>:local`, with
+  `:latest` added to a tagless name. The messages are `local_ask`'s system
+  message and the task, a blank line and the excerpt. A success makes exactly
+  2 requests: the model list, then one generation request.
+- S10.3 **Budget.** An oversized task, an over-limit combined input, and a
+  multibyte-only overflow are each refused whole with 0 requests; exactly at
+  the limit goes ahead.
+- S10.4 **Local only.** A non-`http` URL, a non-literal-loopback host
+  (including `localhost`), a missing port, and a `:cloud` or `-cloud` model
+  are refused with 0 requests. A model listed with `remote_model`, with
+  `remote_host` or without a digest is `model-not-local` after the model list
+  only. A 3xx is followed nowhere. Requests use one dedicated `node:http`
+  agent with `proxyEnv: {}`; the counting-proxy test of LM1.2 runs against
+  the module, with its control, and 0 requests reach the proxy.
+- S10.5 **Outcomes.** Each case in LM1.6's list except `busy` returns
+  `local_ask`'s category and request count, sends no second generation
+  request, and the next call succeeds. A success carries the model name and
+  digest, and drops thinking text.
+- S10.6 **No files, no logging.** A test run writes no file outside its
+  temporary directory, and the module writes nothing to stdout or stderr.
+
+Out of scope: the command, the MCP server, live Ollama runs.
+
+## S11 — `Invoke-LocalAI` command
+
+Status: todo
+Depends on: S10
+
+Contract: [local-command.md](local-command.md), *Parameters* to *Agents*.
+
+- S11.1 **Permission model first.** Before the entry is written, a test on
+  Node 22.18 and 24 in CI, and on BEAST's Node, starts a type-stripped `.ts`
+  entry under the permission model with read access to its own code and one
+  granted file, and confirms a read of a second file, a file write and a
+  child process are each refused. If any is not refused, the slice stops and
+  the contract is amended.
+- S11.2 **Parameters.** Missing `-Task`, `-Model` or `-Device`, a cloud
+  model, a bad `-OllamaUrl`, both pipeline input and `-Path`, neither, and
+  empty input are each refused with 0 requests to the fake, exit code 1 and
+  one stderr line naming the category. With no pipeline input and no
+  `-Path`, the command returns without waiting on the console.
+- S11.3 **Task.** `Summarize` and `Review`, in any case, send the preset text
+  in the contract's table word for word, and the label names the preset.
+  `Reviews` or `review this` is sent as written.
+- S11.4 **Pipeline.** `git diff`'s output and a here-string piped in reach the
+  fake as their lines joined with LF in UTF-8, including a line of non-ASCII
+  text, checked on every CI platform.
+- S11.5 **Files.** One test each, all with 0 requests: a missing file
+  (`file-not-found`); a directory, a wildcard pattern and, on Windows, an
+  alternate data stream (`not-a-file`); invalid UTF-8 and a NUL byte
+  (`not-text`); a file over the budget (`input-too-large`, its content never
+  reaching the fake). A link to a regular file is followed; a byte-order mark
+  is dropped. A canary file next to the named file is never opened.
+- S11.6 **Output.** A success prints the label, a blank line and the answer
+  to stdout, with exit code 0 and nothing on stderr. A failure prints nothing
+  to stdout. Canary strings in task, excerpt, file, response and an
+  environment variable never appear on stderr, and no run writes a file
+  outside its temporary directory.
+- S11.7 **Cancellation.** Stopping the function mid-request closes the
+  fake's connection and exits with code 1.
+
+Pester covers the PowerShell function; `node --test` covers the entry. Out of
+scope: the installer, live runs, agent detection.
+
+## S12 — Opt-in installer and documentation
+
+Status: todo
+Depends on: S11
+
+Contract: [local-command.md](local-command.md), *Installer*.
+
+- S12.1 **Installer.** Against a temporary profile, Pester shows it adds one
+  `Import-Module` line, a second run changes nothing, `-WhatIf` changes
+  nothing, and it reports Ollama's cloud setting, `OLLAMA_DEBUG` and
+  `OLLAMA_DEBUG_LOG_REQUESTS` without changing them. It stores no model or
+  device and calls no `ollama pull`. No default setup path calls it.
+- S12.2 **Documentation.** An operator page under `setup-llm/docs/` gives
+  the command's use, states that no model has qualified, that its output is
+  unverified, that an agent can run it without `local_ask`'s prompt, and
+  that output goes to stdout only.
+
+Out of scope: running the installer on a real profile.
+
+## S13 — `Invoke-LocalAI` live run on BEAST
+
+Status: todo
+Depends on: S12
+
+Running it on BEAST needs Ben's authorisation. No download, driver change,
+Ollama upgrade or setting change; a model already installed, on the CPU,
+since P1 found no GPU runtime on the Arc B580.
+
+- S13.1 **Live run.** With the installer run on Ben's profile by Ben, one
+  `git diff | Invoke-LocalAI -Task Summarize` and one `-Path` run with
+  `-Task Review` complete. A dated evidence file records the model, digest,
+  device, *C*, response time, exit code and the `ollama ps` placement, and
+  confirms no file was written.
+- S13.2 **Failure path.** One run against a stopped Ollama returns
+  `runtime-unavailable` with exit code 1.
+
+Out of scope: judging answer quality, which LM2 covers.
 
 ## Execution order
 
