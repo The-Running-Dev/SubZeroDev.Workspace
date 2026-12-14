@@ -173,6 +173,51 @@ exit `$LASTEXITCODE
     }
 }
 
+Describe 'S11 how Node is started' {
+    It 'grants reading the named files and nothing else' {
+        $arguments = & (Get-Module LocalAI) { Get-LocalAIArgument $true 'entry.ts', 'client.ts', 'input.txt' }
+        $arguments -join '|' | Should -BeExactly '--permission|--no-warnings|--allow-net|--allow-fs-read=entry.ts|--allow-fs-read=client.ts|--allow-fs-read=input.txt|entry.ts'
+    }
+
+    It 'runs when the module is reached through a linked folder' {
+        $link = Join-Path $TestDrive 'linked-scripts'
+        $type = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
+        $null = New-Item -ItemType $type -Path $link -Target (Resolve-Path (Join-Path $PSScriptRoot '../scripts')).Path
+        Remove-Module LocalAI -Force
+        Import-Module (Join-Path $link 'modules/LocalAI.psm1') -Force
+        try {
+            $p = $script:Base
+            $result = Invoke-Captured { 'x' | Invoke-LocalAI @p }
+            $result.Errors | Should -BeExactly ''
+            $result.Code | Should -Be 0
+        } finally {
+            Remove-Module LocalAI -Force
+            Import-Module (Join-Path $PSScriptRoot '../scripts/modules/LocalAI.psm1') -Force
+        }
+    }
+
+    It 'prints one line of its own when Node fails' {
+        $broken = Join-Path $TestDrive 'broken.ts'
+        Set-Content -LiteralPath $broken -Value 'throw new Error("canary");'
+        & (Get-Module LocalAI) { param($entry) $script:Entry = $entry } $broken
+        try {
+            $p = $script:Base
+            $result = Invoke-Captured { 'x' | Invoke-LocalAI @p }
+            Assert-Refused $result 'runtime-error'
+            $result.Errors | Should -Not -Match 'canary'
+        } finally {
+            Remove-Module LocalAI -Force
+            Import-Module (Join-Path $PSScriptRoot '../scripts/modules/LocalAI.psm1') -Force
+        }
+    }
+
+    It 'refuses a task too long for a command line' {
+        $p = $script:Base.Clone()
+        $p.Task = 'x' * 40000
+        Assert-Refused (Invoke-Captured { 'x' | Invoke-LocalAI @p }) 'input-too-large'
+    }
+}
+
 Describe 'S11.7 cancellation' {
     It 'closes the connection and sets exit code 1 when the pipeline is stopped' {
         $hanging = Start-Fake 'hang'

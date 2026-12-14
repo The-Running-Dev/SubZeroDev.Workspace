@@ -1,7 +1,7 @@
 // S11: the Invoke-LocalAI command entry. No real Ollama is contacted. The
 // PowerShell function has its own tests in invoke-local-ai.Tests.ps1.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -56,6 +56,7 @@ let requests = 0;
 let server: http.Server;
 let url: string;
 let reply: Record<string, unknown> = {};
+let hang: ((closed: Promise<void>) => void) | undefined;
 
 before(async () => {
   server = http.createServer((request, response) => {
@@ -68,6 +69,7 @@ before(async () => {
         response.end(JSON.stringify({ models: [{ name: 'fake:1b', digest: 'abc123def456789' }] }));
       } else {
         chats.push(JSON.parse(text) as Chat);
+        if (hang) return hang(new Promise((done) => response.on('close', () => done())));
         response.end(JSON.stringify({ done: true, done_reason: 'stop', message: { content: 'the answer ☃' }, ...reply }));
       }
     });
@@ -78,6 +80,7 @@ before(async () => {
 after(() => { server.close(); });
 
 type Outcome = { stdout: string; stderr: string; code: number };
+let started: ChildProcess;
 
 /** Starts the entry as the PowerShell function does. */
 async function invoke(values: Record<string, string>, input = ''): Promise<Outcome> {
@@ -89,7 +92,8 @@ async function invoke(values: Record<string, string>, input = ''): Promise<Outco
     ...readable.map((path) => `--allow-fs-read=${path}`),
     entry, ...Object.entries({ url, ...values }).map(([name, value]) => `${name}=${value}`),
   ], { env: { ...process.env, CANARY: 'canary-env' } });
-  running.child.stdin?.end(input);
+  started = running.child;
+  started.stdin?.end(input);
   try {
     return { ...await running, code: 0 };
   } catch (error) {
@@ -158,14 +162,15 @@ describe('S11.5 files', () => {
     await refused('not-text', { ...base, path: file('nul.bin', 'a\0b') });
     await refused('input-too-large', { ...base, path: file('big.txt', 'canary'.repeat(3000)) });
     await refused('input-too-large', { ...base, path: file('task.txt', 'x'), task: 'x'.repeat(2049) });
+    await refused('invalid-arguments', { ...base, path: file('budget.txt', 'x'), contextSize: 'many' });
   });
 
   test('a file at the limit is sent without its byte-order mark', async () => {
     const budget = { contextSize: '2048', outputReserve: '512' };
     const room = 2048 - 512 - 1024 - base.task.length;
-    const { code } = await invoke({ ...base, ...budget, path: file('bom.txt', `\ufeff${'é'.repeat((room - 3) / 2)}`) });
+    const { code } = await invoke({ ...base, ...budget, path: file('bom.txt', `\ufeff${'é'.repeat(room / 2)}`) });
     assert.equal(code, 0);
-    assert.equal(chats.at(-1)?.messages[1].content, `Say it\n\n${'é'.repeat((room - 3) / 2)}`);
+    assert.equal(chats.at(-1)?.messages[1].content, `Say it\n\n${'é'.repeat(room / 2)}`);
   });
 });
 
@@ -196,5 +201,20 @@ describe('S11.6 output', () => {
     const before = readdirSync(directory);
     await invoke({ ...base, path: file(before[0] ?? 'kept.txt', 'x') });
     assert.deepEqual(readdirSync(directory), before.length ? before : ['kept.txt']);
+  });
+});
+
+describe('S11.7 cancellation', () => {
+  // Windows cannot send a signal to one process; there Node gets Ctrl+C from the console.
+  test('a signal closes the connection and prints one line', { skip: process.platform === 'win32' }, async () => {
+    const reached = new Promise<Promise<void>>((done) => { hang = (closed) => done(closed); });
+    const running = invoke(base, 'x');
+    const closed = await reached;
+    started.kill('SIGINT');
+    const { stdout, stderr, code } = await running;
+    await closed;
+    hang = undefined;
+    assert.deepEqual([stdout, code], ['', 1]);
+    assert.match(stderr, /^Invoke-LocalAI: cancelled: [^\n]*\n$/);
   });
 });

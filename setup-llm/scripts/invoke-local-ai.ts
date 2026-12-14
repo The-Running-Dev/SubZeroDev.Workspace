@@ -27,8 +27,9 @@ function fileText(path: string, limit: number): string {
   try {
     const stats = statSync(path);
     if (!stats.isFile()) throw new Refusal('not-a-file', 'The path is not a regular file.');
-    // Checked before reading, so none of an oversized file is read.
-    if (limit >= 0 && stats.size > limit) {
+    // Checked before reading, so none of an oversized file is read. A byte-order
+    // mark is dropped, so it is allowed for; the client checks the text itself.
+    if (stats.size > limit + 3) {
       throw new Refusal('input-too-large', `The file is ${stats.size} bytes; the limit left for it is ${limit}.`);
     }
     bytes = readFileSync(path);
@@ -55,6 +56,10 @@ async function standardInput(): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+// Ctrl+C reaches this process too, so it answers for itself.
+const cancel = new AbortController();
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) process.on(signal, () => cancel.abort());
+
 async function main(): Promise<string> {
   const given = new Map(process.argv.slice(2).map((argument) => {
     const split = argument.indexOf('=');
@@ -77,12 +82,13 @@ async function main(): Promise<string> {
   };
 
   const path = given.get('path');
-  const excerpt = path === undefined
-    ? await standardInput()
-    : fileText(path, inputLimit(settings) - Buffer.byteLength(settings.task));
+  // No room left, or a budget that is not a number: the client refuses the call
+  // before any request, so the file is not read.
+  const room = inputLimit(settings) - Buffer.byteLength(settings.task);
+  const excerpt = path === undefined ? await standardInput() : room >= 0 ? fileText(path, room) : 'unread';
   if (excerpt === '') throw new Refusal('invalid-arguments', 'The input is empty.');
 
-  const result = await ask({ ...settings, excerpt });
+  const result = await ask({ ...settings, excerpt, signal: cancel.signal });
   if (!result.ok) throw new Refusal(result.category, result.message);
   return [
     `Local model: ${result.model} (${result.digest.slice(0, 12)})`,

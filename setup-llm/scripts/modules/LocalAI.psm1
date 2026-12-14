@@ -16,7 +16,7 @@ function Write-LocalAIFailure([string] $Category, [string] $Message) {
     $global:LASTEXITCODE = 1
 }
 
-# The one file -Path names, with a link followed, or nothing after a refusal.
+# The one file -Path names, or nothing after a refusal.
 function Resolve-LocalAIFile([string] $Path) {
     if ($IsWindows -and ($Path -replace '^[A-Za-z]:', '').Contains(':')) {
         return Write-LocalAIFailure 'not-a-file' 'A stream or drive path is not a file.'
@@ -32,9 +32,6 @@ function Resolve-LocalAIFile([string] $Path) {
             if ($Path -match '[?\[]') { return Write-LocalAIFailure 'not-a-file' 'A wildcard pattern is not one file.' }
             return Write-LocalAIFailure 'file-not-found' 'The file does not exist.'
         }
-        $target = [System.IO.File]::ResolveLinkTarget($full, $true)
-        if ($target) { $full = $target.FullName }
-        if ($full.Contains('*')) { return Write-LocalAIFailure 'not-a-file' 'The target cannot be granted alone.' }
         return $full
     } catch {
         return Write-LocalAIFailure 'file-not-found' 'The path could not be resolved.'
@@ -47,16 +44,33 @@ function Get-NodeStart([string] $Node, [string[]] $Argument) {
     $start = [System.Diagnostics.ProcessStartInfo]::new($Node)
     foreach ($value in $Argument) { $start.ArgumentList.Add($value) }
     foreach ($name in @($start.Environment.Keys) -like 'NODE_*') { $null = $start.Environment.Remove($name) }
-    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardOutput = $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = $start.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
     return $start
 }
 
-# Newer Node also denies network access under the permission model.
-function Test-NodeNetworkFlag([string] $Node) {
-    $start = Get-NodeStart $Node '-p', "process.allowedNodeEnvironmentFlags.has('--allow-net')"
-    $process = [System.Diagnostics.Process]::Start($start)
-    try { return $process.StandardOutput.ReadToEnd().Trim() -eq 'true' }
-    finally { $process.WaitForExit() }
+# Whether this Node also denies network access under the permission model, then
+# the real path of each file. A grant and Node's loader must name the same path,
+# and only the operating system's own walk follows every link correctly.
+function Get-NodeFact([string] $Node, [string[]] $Path) {
+    $code = "JSON.stringify([process.allowedNodeEnvironmentFlags.has('--allow-net'), ...process.argv.slice(1).map((path) => require('node:fs').realpathSync(path))])"
+    $process = [System.Diagnostics.Process]::Start((Get-NodeStart $Node (@('-p', $code) + $Path)))
+    try {
+        $errors = $process.StandardError.ReadToEndAsync()
+        $facts = $process.StandardOutput.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+        $null = $errors.GetAwaiter().GetResult()
+    } finally { $process.WaitForExit() }
+    if ($process.ExitCode -ne 0 -or @($facts).Count -ne $Path.Count + 1) { throw 'Node.js gave no paths.' }
+    return $facts
+}
+
+# Everything Node is started with: the entry may read these files and no more.
+function Get-LocalAIArgument([bool] $NetworkFlag, [string[]] $Readable) {
+    '--permission'
+    '--no-warnings'
+    if ($NetworkFlag) { '--allow-net' }
+    foreach ($path in $Readable) { "--allow-fs-read=$path" }
+    $Readable[0]
 }
 
 function Invoke-LocalAI {
@@ -78,6 +92,8 @@ function Invoke-LocalAI {
     if (-not $Task -or -not $Model -or -not $Device) {
         return Write-LocalAIFailure 'invalid-arguments' '-Task, -Model and -Device are all required.'
     }
+    # Far over the client's limit, and too long for a command line.
+    if ($Task.Length -gt 8000) { return Write-LocalAIFailure 'input-too-large' 'The task is too long.' }
     if ($piped -eq $hasPath) {
         return Write-LocalAIFailure 'invalid-arguments' 'Give the input through the pipeline or with -Path, not both.'
     }
@@ -93,14 +109,15 @@ function Invoke-LocalAI {
     if (-not $node) { return Write-LocalAIFailure 'runtime-error' 'Node.js was not found.' }
 
     try {
-        $arguments = @('--permission', '--no-warnings')
-        if (Test-NodeNetworkFlag $node.Source) { $arguments += '--allow-net' }
+        $facts = @(Get-NodeFact $node.Source @(@($script:Entry, $script:Client, $file).Where({ $_ })))
     } catch { return Write-LocalAIFailure 'runtime-error' 'The command could not be started.' }
-    $start = Get-NodeStart $node.Source $arguments
-    foreach ($readable in @($script:Entry, $script:Client, $file).Where({ $_ })) {
-        $start.ArgumentList.Add("--allow-fs-read=$readable")
+    $readable = @($facts | Select-Object -Skip 1)
+    if ($file) {
+        $file = $readable[-1]
+        # Node reads '*' in a grant as a wildcard.
+        if ($file.Contains('*')) { return Write-LocalAIFailure 'not-a-file' 'The target cannot be granted alone.' }
     }
-    $start.ArgumentList.Add($script:Entry)
+    $start = Get-NodeStart $node.Source @(Get-LocalAIArgument $facts[0] $readable)
     $values = [ordered]@{ task = $Task; model = $Model; device = $Device }
     if ($PSBoundParameters.ContainsKey('OllamaUrl')) { $values.url = $OllamaUrl }
     if ($PSBoundParameters.ContainsKey('ContextSize')) { $values.contextSize = $ContextSize }
@@ -110,11 +127,12 @@ function Invoke-LocalAI {
     foreach ($name in $values.Keys) { $start.ArgumentList.Add("$name=$($values[$name])") }
 
     $utf8 = [System.Text.UTF8Encoding]::new($false)
-    $start.WorkingDirectory = Split-Path $script:Entry
-    $start.RedirectStandardInput = $start.RedirectStandardError = $true
-    $start.StandardInputEncoding = $start.StandardOutputEncoding = $start.StandardErrorEncoding = $utf8
+    $start.WorkingDirectory = Split-Path $readable[0]
+    $start.RedirectStandardInput = $true
+    $start.StandardInputEncoding = $utf8
 
     $process = $null
+    $reported = $false
     try {
         try { $process = [System.Diagnostics.Process]::Start($start) }
         catch { return Write-LocalAIFailure 'runtime-error' 'The command could not be started.' }
@@ -129,14 +147,28 @@ function Invoke-LocalAI {
         # Short waits, so Ctrl+C or a stopped pipeline is noticed.
         while (-not $process.WaitForExit(100)) { }
         $text = $output.GetAwaiter().GetResult()
-        [Console]::Error.Write($errors.GetAwaiter().GetResult())
-        $global:LASTEXITCODE = [int] ($process.ExitCode -ne 0)
-        if ($process.ExitCode -eq 0) { $text -replace '\n$', '' }
+        $line = $errors.GetAwaiter().GetResult().TrimEnd("`r", "`n")
+        if ($process.ExitCode -eq 0) {
+            $global:LASTEXITCODE = 0
+            $text -replace '\n$', ''
+        } elseif ($line -match '^Invoke-LocalAI: [a-z-]+: [^\r\n]*\z') {
+            [Console]::Error.WriteLine($line)
+            $global:LASTEXITCODE = 1
+        } elseif ($process.ExitCode -in -1073741510, 130, 143) {
+            # Ctrl+C reached Node before it could answer for itself.
+            Write-LocalAIFailure 'cancelled' 'The call was cancelled.'
+        } else {
+            # Never Node's own text: it holds paths and may quote input.
+            Write-LocalAIFailure 'runtime-error' 'Node.js stopped without a result.'
+        }
+        $reported = $true
     } finally {
-        if ($process -and -not $process.HasExited) {
+        if ($process -and -not $reported) {
             # Ending the entry closes its connection to Ollama.
-            $process.Kill($true)
-            $process.WaitForExit()
+            if (-not $process.HasExited) {
+                $process.Kill($true)
+                $process.WaitForExit()
+            }
             Write-LocalAIFailure 'cancelled' 'The call was cancelled.'
         }
     }
