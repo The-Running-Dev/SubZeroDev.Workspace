@@ -679,7 +679,7 @@ Out of scope: running the installer on a real profile.
 
 ## S13 — `Invoke-LocalAI` live run on BEAST
 
-Status: todo
+Status: done
 Depends on: S12
 
 Running it on BEAST needs Ben's authorisation. No download, driver change,
