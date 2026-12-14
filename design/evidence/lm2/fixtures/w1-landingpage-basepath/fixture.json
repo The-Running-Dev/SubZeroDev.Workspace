@@ -1,0 +1,15 @@
+{
+  "id": "w1-landingpage-basepath",
+  "workload": "W1",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Platform.UI.LandingPage",
+  "commit": "665d2984e6fbd1be042191c5861f5c3dcb670005",
+  "path": [
+    ".github",
+    "src",
+    "test"
+  ],
+  "licence": "MIT",
+  "licenceFile": "licences/landing.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev",
+  "scoredBy": "person"
+}

@@ -1,0 +1,1 @@
+LINE 21: BigInt(x) can throw on an alphanumeric identifier.

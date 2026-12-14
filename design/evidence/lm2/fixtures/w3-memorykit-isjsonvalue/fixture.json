@@ -1,0 +1,14 @@
+{
+  "id": "w3-memorykit-isjsonvalue",
+  "workload": "W3",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.MemoryKit",
+  "commit": "1a72e653f4428121e743ba9264573c51815428bf",
+  "path": "src/model/json.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/memorykit.txt",
+  "copyright": "Copyright (c) 2026 The-Running-Dev",
+  "check": {
+    "module": "json.ts",
+    "testFile": "json.test.ts"
+  }
+}

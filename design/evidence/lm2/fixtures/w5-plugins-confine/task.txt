@@ -1,0 +1,1 @@
+Write the documentation comment for `confinedPath`. Use a TSDoc block comment. Document every parameter and the return value, and describe only what the code does.

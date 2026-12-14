@@ -1,0 +1,1 @@
+LINE 15: the fingerprint should use a stronger hash than sha256.

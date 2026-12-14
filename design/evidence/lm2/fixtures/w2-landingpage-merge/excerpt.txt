@@ -1,0 +1,36 @@
+  1| export async function mergeLanding(
+  2|   landingDist: string,
+  3|   docsOutput: string,
+  4|   protectedPath = "docs",
+  5| ): Promise<void> {
+  6|   const landing = resolve(landingDist);
+  7|   const target = resolve(docsOutput);
+  8|   const docs = join(target, protectedPath);
+  9|   if (!(await exists(join(landing, "index.html"))))
+ 10|     throw new Error(`Landing build at '${landing}' has no index.html.`);
+ 11|   if (!(await exists(docs)))
+ 12|     throw new Error(
+ 13|       `Documentation output '${target}' has no protected '${protectedPath}' subtree.`,
+ 14|     );
+ 15|   const before = await fingerprint(docs);
+ 16|   await cp(join(landing, "index.html"), join(target, "index.html"), {
+ 17|     force: true,
+ 18|   });
+ 19|   for (const item of await readdir(landing)) {
+ 20|     if (item === "index.html") continue;
+ 21|     const source = join(landing, item);
+ 22|     const destination = join(target, item);
+ 23|     await mkdir(dirname(destination), { recursive: true });
+ 24|     await cp(source, destination, { recursive: true, force: true });
+ 25|     if (item === protectedPath)
+ 26|       throw new Error(
+ 27|         `Landing build must not contain protected path '${protectedPath}'.`,
+ 28|       );
+ 29|   }
+ 30|   const after = await fingerprint(docs);
+ 31|   const changed = compare(before, after);
+ 32|   if (changed.length)
+ 33|     throw new Error(
+ 34|       `Landing merge changed protected '${protectedPath}' content: ${changed.join(", ")}`,
+ 35|     );
+ 36| }

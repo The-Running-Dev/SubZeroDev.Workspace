@@ -1,0 +1,23 @@
+{
+  "id": "w2-landingpage-merge",
+  "workload": "W2",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Platform.UI.LandingPage",
+  "commit": "816df2b9f2543eb9665c850ed0307ca76955ccd9",
+  "path": "src/merge.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/landing.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev",
+  "check": {
+    "lines": [
+      24,
+      25,
+      26,
+      27,
+      28
+    ],
+    "patterns": [
+      "protected|guard|check|throw",
+      "after|before|late|order|already|overwr"
+    ]
+  }
+}

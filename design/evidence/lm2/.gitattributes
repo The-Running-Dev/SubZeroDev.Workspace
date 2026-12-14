@@ -1,0 +1,2 @@
+# Excerpts are verbatim copies; diff context lines end in a space.
+fixtures/*/excerpt.txt -whitespace

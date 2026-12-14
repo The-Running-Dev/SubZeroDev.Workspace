@@ -1,0 +1,23 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "phase",
+      "command",
+      "writes"
+    ],
+    "properties": {
+      "phase": {
+        "type": "string"
+      },
+      "command": {
+        "type": "string"
+      },
+      "writes": {
+        "type": "string"
+      }
+    }
+  }
+}

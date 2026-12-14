@@ -1,0 +1,70 @@
+// node/src/versioning.ts
+/** -1, 0 or 1 by SemVer 2.0.0 precedence. */
+export function compareVersions(a: PluginVersion, b: PluginVersion): -1 | 0 | 1 {
+  for (const key of ['major', 'minor', 'patch'] as const) {
+    if (a[key] !== b[key]) {
+      return a[key] < b[key] ? -1 : 1;
+    }
+  }
+
+  // A version without a prerelease has the higher precedence.
+  if (a.prerelease.length === 0 || b.prerelease.length === 0) {
+    return a.prerelease.length === b.prerelease.length ? 0 : a.prerelease.length === 0 ? 1 : -1;
+  }
+
+  const length = Math.min(a.prerelease.length, b.prerelease.length);
+  for (let i = 0; i < length; i++) {
+    const x = a.prerelease[i]!;
+    const y = b.prerelease[i]!;
+    const xNumeric = NUMERIC.test(x);
+    const yNumeric = NUMERIC.test(y);
+    if (xNumeric && yNumeric) {
+      const dx = BigInt(x);
+      const dy = BigInt(y);
+      if (dx !== dy) {
+        return dx < dy ? -1 : 1;
+      }
+    } else if (xNumeric !== yNumeric) {
+      // A numeric identifier is lower than an alphanumeric one.
+      return xNumeric ? -1 : 1;
+    } else if (x !== y) {
+      // Ordinal: JavaScript compares strings by UTF-16 code unit, and identifiers are ASCII.
+      return x < y ? -1 : 1;
+    }
+  }
+
+  // A shorter prerelease set is lower when every identifier before it is equal.
+  return a.prerelease.length === b.prerelease.length ? 0 : a.prerelease.length < b.prerelease.length ? -1 : 1;
+}
+
+// Conventions, from node/test/versioning.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PluginVersion, VersionRange, compareVersions, validateContract } from '../dist/index.js';
+import { readContract, readVectors } from './corpus.mjs';
+
+const corpus = readContract('fixtures', 'semver-range', 'cases.json');
+const vectors = readVectors('versions.json');
+
+for (const c of corpus.matches) {
+  test(`range: ${c.range} ∋ ${c.version} (prerelease ${c.allowPrerelease})`, () => {
+    const range = VersionRange.parse(c.range);
+    assert.equal(range.isSatisfiedBy(PluginVersion.parse(c.version), c.allowPrerelease), c.expected);
+  });
+}
+
+for (const text of corpus.invalidRanges) {
+  test(`range refused by parser and schema: ${JSON.stringify(text)}`, () => {
+    assert.equal(VersionRange.tryParse(text), undefined);
+    assert.throws(() => VersionRange.parse(text), SyntaxError);
+    const descriptor = {
+      schemaVersion: '1.0.0', pluginId: 'a', pluginVersion: '1.0.0',
+      requires: { hostId: 'h', hostApi: text, pluginContractProfile: '1.0.0' },
+      dependencies: [],
+      contributions: [{ id: 'c', point: 'h.p', pointApi: '1.0.0', kind: 'command', command: 'c' }],
+    };
+    assert.equal(validateContract('extension-descriptor', descriptor).valid, false);
+  });
+}
+
+test('corpus precedence is strictly ascending', () => {

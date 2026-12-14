@@ -1,0 +1,2 @@
+Turn this table into an array with one object per package, in order: `name` is the package name without backticks, and `audience` is its "For" cell split on " and ". Answer with the JSON only, matching this schema:
+{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","audience"],"properties":{"name":{"type":"string","pattern":"^SubZeroDev\\.PluginKit\\."},"audience":{"type":"array","minItems":1,"items":{"type":"string"}}}}}

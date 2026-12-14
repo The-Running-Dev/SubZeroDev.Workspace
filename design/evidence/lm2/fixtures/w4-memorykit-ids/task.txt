@@ -1,0 +1,1 @@
+The TypeScript compiler reported the diagnostic at the top of the excerpt. Answer in exactly two lines: `LINE: <number of the line to change>` and `CAUSE: <one sentence saying why>`, using the line numbers shown.

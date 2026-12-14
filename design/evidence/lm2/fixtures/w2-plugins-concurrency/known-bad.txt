@@ -1,0 +1,1 @@
+LINE 19: the shared iterator lets two workers take the same item.

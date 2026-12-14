@@ -1,0 +1,1 @@
+This function has exactly one seeded defect. Report it as one line in the form `LINE <number>: <what is wrong and its effect>`, using the line numbers shown. Report nothing else unless you find another real defect, in the same form.

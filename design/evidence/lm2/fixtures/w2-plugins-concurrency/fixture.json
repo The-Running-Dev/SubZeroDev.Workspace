@@ -1,0 +1,19 @@
+{
+  "id": "w2-plugins-concurrency",
+  "workload": "W2",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.Plugins.GitHub",
+  "commit": "05e1606d95a8efc6dc341fdb0552f31e53e39897",
+  "path": "src/services/concurrency.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/plugins.txt",
+  "copyright": "Copyright (c) 2026 The Running Dev",
+  "check": {
+    "lines": [
+      42
+    ],
+    "patterns": [
+      "Math\\.m(ax|in)|worker|limit|concurren",
+      "Math\\.min|exceed|more|unbounded|not (be )?bounded|ignor|one (worker )?per"
+    ]
+  }
+}

@@ -5,7 +5,842 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 ## Open
 <A staging area, not a home. Things noticed mid-slice that were deliberately not acted on. `/track` turns each into a GitHub issue and removes it from here. An item that is a *decision* rather than a *todo* belongs below as an entry, not in an issue.>
 
-- Local inference phases 5 (a sample consumer of the gateway) and 6 (multi-GPU, dual RTX 3090) each need a brief before they can be sliced. Phase 5 touches a downstream repository, and phase 6 changes runtime topology. Phases 1–4 follow-ups are #48 and #49.
+- Local inference phase 6 (multi-GPU, dual RTX 3090) needs a brief before it can be sliced, because it changes runtime topology. Phase 5 is now the proposed local model tool (LM1, below). Phases 1–4 follow-ups are #48 and #49.
+- Standalone local command (`Invoke-LocalAI`) sharing the tool's inference client, under its own contract. Scope in `design/local-ai-proposals.md` § P2.
+- Gateway alias independence: `coding`, `general`, `vision` and `multimodal` share one model setting (relates to #24). Scope in `design/local-ai-proposals.md` § P3.
+- Codex local profile qualification. Scope in `design/local-ai-proposals.md` § P4.
+- SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
+- BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
+
+### 2026-12-13 — S8: a W7 pass also requires the instructed change
+
+Context: the method passes W7 when the project's tests pass and the diff touches
+only the named lines. An unchanged answer meets both.
+
+Chosen: a W7 pass also requires the instructed change, checked against patterns
+each fixture states for the changed lines. The W7 row in
+`design/local-model-evaluation.md` is amended, before any LM2 run. Ben chose this
+on 2026-12-13.
+
+Rejected: the method's two conditions only, because a model that changes nothing
+would pass W7.
+
+Cost: a correct but unusual rewrite can fail.
+
+Reversibility: cheap until S9 runs; expensive after, since results would have to
+be scored again.
+
+### 2026-12-13 — S8: how the automated checks read an answer
+
+Context: the method names what W2, W3, W4, W6 and W7 must show, not how a check
+reads it.
+
+Chosen: W2 and W4 ask for a fixed line format and match the description with
+patterns; W2 counts other findings without failing on them. W6 accepts only a
+response that is wholly JSON. W3 and W7 run the answer with `node --test` under
+Node's permission model. W7 tests are written for the fixtures.
+
+Rejected: a model as judge, which is a model run inside the check; the source
+projects' own test runners, which are dependencies this repository does not
+require; a container for generated code, for the same reason. Node 22 cannot deny
+network access, so that stays open.
+
+Reversibility: cheap before S9 runs; expensive after.
+
+### 2026-12-13 — LM2 runs on the CPU, and a model wholly on the CPU may be the default
+
+Context: P1 found no GPU runtime on the Arc B580 with driver 32.0.101.9261
+(S7 entry below), so LM2, step 2 of the execution order, has no GPU to run
+on. LM2's method required a default to be 100 % on the GPU, so a CPU run could
+never name one, and LM3 and production LM1 would stay blocked. S5 showed
+`qwen3.5:9b` serving every request on the CPU, at 203–372 s per request at 8K
+and 367–431 s at 16K, against LM1's 300-second deadline. The method lets Ben
+change thresholds before LM2 runs, and not after; no LM2 run has happened.
+
+Chosen: Ben's call. LM2's placement threshold becomes "wholly on one recorded
+device, 100 % GPU or 100 % CPU, at the recommended *C*"; a split never
+counts. Every LM2 request has a 1200-second timeout, the S5 value, which
+becomes LM1's default deadline for a CPU model. LM1 gains a device setting and
+sends `num_gpu` 0 for a CPU model. LM2 is planned as S8, the fixtures and
+checks, and S9, the CPU run.
+
+Rejected:
+- Keeping the GPU threshold and running LM2 on the CPU for correctness only:
+  it would name no default by construction, leaving LM3 and LM1 blocked until
+  a GPU runtime qualifies.
+- Keeping LM1's 300-second deadline for a CPU model: S5's requests took up to
+  431 s, so the deadline would turn most 16K calls into timeouts.
+- One slice for all of LM2: twenty-one or more fixtures with their checks, and
+  a run of about a day, do not fit one session.
+- Another driver or a GPU model first: 9261 is newer than any dated Intel
+  release found, and the device loss followed the card across two models and
+  two runtimes.
+
+Reversibility: cheap. No run has used the thresholds; a GPU runtime that
+qualifies later can rerun LM2 under the same rule.
+
+### 2026-12-13 — S7.6 gains a fifth reading, added after the run, for repeats in runs that end on their own
+
+Context: S7's repeats fitted none of the four S7.6 readings set before the
+run: they came in runs of 3 to 26 requests, not in isolation, but the runs
+ended without a server restart and most requests succeeded, unlike S4's runs,
+which lasted until the runner reloaded. The S7 entry below recorded that they
+fitted neither the third nor the fourth reading. Ben chose to amend S7.6.
+
+Chosen: a fifth S7.6 reading, marked in `design/30-slices.md` as added after
+the run: repeats in runs that end without a restart, while most requests
+succeed, occur on the Vulkan path on this driver without Ollama but not in
+S4's pattern, and what starts and ends a run is not established. It applies
+to S7, and the evidence file, now version 2, names it. The S7 result is
+unchanged: no context qualifies, on device loss, and P1 found no runtime on
+this card and driver.
+
+Rejected:
+- Leaving the result as "fits neither": it was accurate, but it left the
+  run's one firm finding, that the repeats do not need Ollama, outside the
+  slice's own readings.
+- Widening the third reading to cover runs that end on their own: that would
+  rewrite a reading set before the run, so it would no longer show what was
+  predicted.
+- Reading the runs as isolated repeats (fourth reading): they are runs.
+
+Reversibility: cheap. The amendment is a marked bullet in one slice.
+
+### 2026-12-13 — S7: standalone llama.cpp Vulkan does not qualify on driver 32.0.101.9261; P1 found no runtime on this card and driver
+
+Context: S4 ran `qwen3.5:9b` on driver 32.0.101.9261 only through Ollama's
+Vulkan builds, and S6's SYCL build never served. S7 ran the same model blob
+and projector on standalone llama.cpp Vulkan, release b13171 (the build S2
+used, digest checked), with the S6 harness unchanged: Ollama's sampling and a
+repeat counter matching Ollama 0.40.21's abort limit.
+[Evidence](evidence/2026-12-13-qwen-vulkan-9261.md).
+
+Chosen: the second S7.6 reading. The short check passed and every context
+ran the full S4 phases fully on the GPU, but the Vulkan device was lost four
+times at 8K, once at 16K and once at 32K, failing the request each time. 8K
+and 16K do not qualify; the driver change did not fix Vulkan device loss for
+llama.cpp either. The repeats fit neither the third nor the fourth reading as
+written: 21, 42 and 43 requests passed Ollama's limit at 8K, 16K and 32K, in
+runs of 3 to 26 requests that, unlike S4's, ended without a restart. They
+establish that the repeats occur on the Vulkan path without Ollama, at 9%,
+22% and 31% of requests against S4 run B's 74%, 96% and 97%. By S7.7, no
+context qualifies, so P1 found no runtime on this card and driver: Ollama's
+Vulkan builds (S4), llama.cpp SYCL (S6) and standalone llama.cpp Vulkan (S7)
+all fail on 32.0.101.9261. Nothing is qualified for LM2.
+
+Rejected:
+- Qualifying 8K on its success rate (227 of 231): S2.5 requires no failures
+  and no device loss, and S7.6 a run with no repeats.
+- Reading the repeat runs as S4's pattern (third reading): S4's ran until the
+  runner reloaded; these end on their own, and most requests succeed.
+- Reading them as inconclusive (fourth reading): they are runs, not isolated
+  requests, and they show the repeats do not depend on Ollama.
+- Tuning Vulkan or backend variables, or trying another build, to stop the
+  device loss: out of S7's scope, and b13171 is the newest ggml-org release.
+
+Reversibility: cheap. Rerun the committed harness against a later driver or
+build.
+
+### 2026-12-13 — S6: llama.cpp SYCL does not serve on driver 32.0.101.9261
+
+Context: S5 placed the S4 `qwen3.5:9b` repeat-limit aborts on the Arc GPU
+path, Intel's driver or llama.cpp's Vulkan backend. S6 moved the same model
+blob and projector to llama.cpp's SYCL backend, release b13171 (the build S2
+used, digest checked), which reaches the B580 through Level Zero instead of
+Vulkan. The harness gained a repeat counter matching Ollama 0.40.21's abort
+limit and sends the sampling Ollama sends.
+[Evidence](evidence/2026-12-13-qwen-sycl-9261.md).
+
+Chosen: the third reading S6.7 set before the run. In the S6.3 short check at
+8K, three server starts loaded 33 of 33 layers on the GPU and none became
+ready: two stopped at warm-up and logged nothing for 5 minutes, and the third
+lost the device in warm-up and exited. No request was sent. SYCL does not
+qualify at 8K; S6.3 gates the run, so 16K and 32K were not run, and the repeat
+question stays open. b13171 is still the newest ggml-org SYCL release, so
+S6.4's fallback had nothing to try and the slice stopped. S2 saw the same
+warm-up hangs on driver 32.0.101.8331. Nothing is qualified for LM2.
+
+Rejected:
+- Raising the harness's 5-minute readiness wait to get past warm-up: S6.3 is
+  the readiness test as planned, S2's hung starts logged nothing for 35
+  minutes, and the third start here lost the device inside 4 minutes. The
+  limit is recorded under "Not established" in the evidence instead.
+- Trying an older SYCL build than b13171: S6.4 names the current release, and
+  an older build is outside the slice.
+- Reading the hangs as evidence about the S4 repeats: no request ran, so they
+  say nothing about whether repeats follow the GPU across backends.
+
+Reversibility: cheap. Rerun the committed harness against a later SYCL build
+or driver.
+
+### 2026-12-13 — S5: the S4 repeat-limit aborts belong to the Arc GPU path, not to the model
+
+Context: S4 left open whether the "token repeat limit reached" aborts came
+from the Arc B580 path or from `qwen3.5:9b` itself under greedy decoding with
+`think: false`. S5 repeated S4 run B's requests on BEAST with no layers on the
+GPU (`num_gpu` 0): same model digest, Ollama 0.40.21 with llama.cpp 59b716523,
+corpus and sampler settings. Only the client timeout rose, to 1200 s.
+[Evidence](evidence/2026-12-13-qwen-cpu-control.md).
+
+Chosen: the first reading S5.7 set before the run. On CPU, 62 of 62 requests
+at 8K and 22 of 22 at 16K succeeded, with no repeat-limit abort and no
+timeout; every placement showed no VRAM use. In the same request positions,
+run B on the GPU aborted 9 at 8K and 19 at 16K. The aborts belong to the GPU
+path, Intel's driver or llama.cpp's Vulkan backend; S5 cannot tell which. S4
+therefore stands as evidence against that path, not against the model.
+Nothing is qualified for LM2.
+
+Rejected:
+- Reading the result as the model's own failure: nothing on CPU aborted,
+  including at positions where the GPU did.
+- Calling it inconclusive because the CPU run was shorter than S4's sustained
+  phase: S5.5 sized the run to cover both S4 onsets inside 8 hours, and the
+  reading was fixed before the run. The length limit is recorded under "Not
+  established" in the evidence instead.
+- Proposing CPU inference for LM2 on the strength of this run: S5 excludes
+  it, and at about 5 tokens a second it would need its own case.
+
+Reversibility: cheap. Rerun the committed harness with `--num-gpu 0`.
+
+### 2026-12-12 — S4: `qwen3.5:9b` does not qualify on driver 32.0.101.9261 either
+
+Context: S2 and S3 lost the Vulkan device on driver 32.0.101.8331 with two
+models. S4 changed only the driver, to 32.0.101.9261, and repeated the S2
+Ollama test. Ollama updated itself to 0.40.22 at the reboot, so the first full
+run changed two variables. Ben approved reinstalling 0.40.21, and the second
+full run, served by a plain `ollama serve`, is the driver-only result.
+[Evidence](evidence/2026-12-12-qwen-driver-9261.md).
+
+Chosen: no context qualifies. On 0.40.21, 8K had 255 failed requests and one
+device loss, 16K had 247 failed requests, and 32K had 119 failed requests and
+one device loss. Almost every failure was Ollama aborting a response for
+repeating tokens. The 0.40.22 run failed the same way. The new driver removed
+the immediate device loss but not the instability, so nothing on this GPU
+qualifies for LM2. The driver stays on 9261; the 8331 package is exported to
+`E:\Drivers\intel-arc-32.0.101.8331-rollback` because the installer removed
+it from the driver store.
+
+Rejected:
+- Recording the 0.40.22 run as the result: S4 holds Ollama fixed, and that run
+  changed the bundled llama.cpp build as well as the driver.
+- Rolling the driver back: S4 allows it only if the display breaks, and it
+  did not.
+- A CPU-only control run to separate model behaviour from a GPU fault: S4
+  excludes other backends, and it needs its own approval.
+
+Reversibility: cheap. Rerun the committed harness after any driver, runtime or
+model change; the rollback command is in the evidence.
+
+### 2026-12-12 — S3: `gemma4:e4b` at 8K does not qualify; the device loss is not specific to the model
+
+Context: S2 qualified nothing on BEAST's Arc B580. S3 kept S2's driver
+(32.0.101.8331) and Ollama build (0.40.21, Vulkan) and changed only the model,
+to the installed `gemma4:e4b` (Q4_K_M) at 8K. The harness first gained two
+checks: device loss is unknown, not zero, when the log is missing or rotated,
+and the cold phase needs a successful empty `/api/ps`.
+[Evidence](evidence/2026-12-12-gemma4-e4b-8k-baseline.md).
+
+Chosen: `gemma4:e4b` at 8K does not qualify. Its first request, the cold
+request of the short check, lost the Vulkan device after 3072 of 5201 prompt
+tokens and returned HTTP 500. The full baseline did not run. Nothing on this
+GPU qualifies for LM2. The device loss now occurs with two models on one
+driver and one runtime, so a different model alone does not get past it.
+
+Rejected:
+- Running the rest of the short check or the full baseline: one device loss
+  already fails the rule, and S3 makes the full run conditional on a clean
+  short check.
+- Retrying the cold request: the harness never retries, and S2 already showed
+  that a pass after a device loss does not hold.
+- Trying a shorter prompt, another context or another driver here: S3 excludes
+  each, and each needs Ben's approval.
+
+Reversibility: cheap. Rerun the committed harness after any driver, runtime or
+model change.
+
+### 2026-12-11 — P1: no runtime and context qualify for LM2; Arc B580 device loss is the blocker
+
+Context: S2 measured `qwen3.5:9b` (Q4_K_M), fully on the GPU, on BEAST's Arc
+B580 with driver 32.0.101.8331. It ran on Ollama 0.40.21 at 8K, 16K and 32K.
+Since neither 8K nor 16K passed, it then ran on llama.cpp b13171 Vulkan and
+SYCL at 8K and 16K, using the same GGUF blob.
+[Evidence](evidence/2026-12-11-arc-runtime-baseline.md).
+
+Chosen: No runtime and context qualify for LM2. Every context on every runtime
+failed in its first two phases. The exact blocker:
+- **Vulkan device loss.** Ollama and standalone llama.cpp Vulkan both lose the
+  device within minutes on this driver.
+- **SYCL hangs.** Its first start hung on the second request. Its other two
+  starts hung in warm-up and never served a request.
+
+LM2's correctness runs on the installed models cannot use this GPU until a
+driver, runtime or model change passes the S2 baseline. Choosing that change
+is a new decision, outside S2.
+
+Rejected:
+- Qualifying the Ollama 8K context on its 20 of 20 consecutive phase: that
+  phase hit the prompt cache, the cold and warm requests had already failed,
+  and sustained load failed in under a minute.
+- Recommending llama.cpp Vulkan for its higher pass rate: it still lost the
+  device 35 times at 8K, and the qualification rule allows none.
+- Rerunning SYCL with the fixed harness: all three of its starts had already
+  failed to serve a second request, so another 70 minutes would only add counts.
+- Trying another driver or model here: S2 excludes both, and each needs Ben's
+  approval.
+
+Reversibility: cheap. Rerun the committed harness after any driver, runtime or
+model change.
+
+### 2026-12-11 — P1 authorised as slice S2, Ollama first, llama.cpp only as fallback
+
+Context: Ben authorised step 1 of the execution order. The kit's slice picker
+reads only `## S<n>` headings with a `Status:` line, so the plan needed one in
+that form. P1 as proposed compares three runtimes on equal terms.
+
+Chosen: P1 becomes S2 in [30-slices.md](30-slices.md#s2--p1-arc-b580-runtime-stability-baseline),
+numbered after AI settings S1. The installed `qwen3.5:9b` on Ollama (Vulkan) is
+measured at 8K and 16K first, 32K is a datapoint only, and llama.cpp SYCL and
+Vulkan run only if neither 8K nor 16K qualifies. The existing LM sections keep
+their own format; the picker does not read them, and none is authorised.
+
+Rejected:
+- Converting every section to `## S<n>`: it would make LM1 to LM3 look
+  buildable to the picker while they remain unauthorised.
+- All three runtimes regardless of the Ollama result: Ben ordered the fallback
+  explicitly, and a passing Ollama context already answers what LM2 needs.
+
+Reversibility: cheap — a plan entry.
+
+### 2026-12-11 — Execution order: stability, installed models, standalone command, prototype, then LM1
+
+Context: Ben's review of PR #73 kept LM1 proposed and accepted its direction
+only in principle. Several pieces compete for the same GPU and the same
+evidence, and device losses make any measurement taken before P1 suspect.
+
+Chosen: the order in [30-slices.md](30-slices.md#execution-order): P1, then
+LM2 on the installed models, then P2, then a disposable LM1 prototype with LM3,
+and production LM1 only if LM2 names a default and LM3 recommends delegating at
+least one workload. The split MCP SDK decision, explicit approval, text-only
+input and no fallback all stand. P3 to P6 stay separately scoped. The order
+authorises no step.
+
+Rejected:
+- LM1 first, as the PR originally implied: it builds the production tool
+  before anything shows it saves Sonnet use.
+- LM2 before P1: device losses would be scored against models that may not
+  have caused them.
+
+Reversibility: cheap — an order, not code.
+
+### 2026-12-11 — LM3 uses several fixtures per workload, a cache-weighted figure, and may use a prototype
+
+Context: the review found that LM3 measured one fixture per workload, compared
+input and output tokens without saying how cached tokens count, and needed
+production LM1 before it could run.
+
+Chosen
+([local-model-evaluation.md](local-model-evaluation.md), *LM3*):
+- **Fixtures:** at least three independent fixtures per workload; results per
+  fixture, then per workload.
+- **Comparison figure:** *E*, each token kind weighted by its published price
+  relative to uncached input for that model on the run date, output included.
+  The price ratios are read at run time and recorded, never fixed in the
+  document, because the cache-read rate differs by model.
+- **Decision:** delegate only when B's median *E* is lower than A's on every
+  fixture, with no loss of quality.
+- **Prototype:** path B may use a disposable prototype that presents the same
+  tool surface and makes the same single request; it is deleted after LM3.
+- **Costs:** subscription consumption, API-equivalent price and measured spend
+  stay in separate columns; none is derived from another.
+
+This supersedes the method details of the entry *Prove delegation saves Sonnet
+use before claiming it*, below; its decision not to claim a saving stands.
+
+Rejected:
+- Comparing output tokens and input tokens separately, as before: a run can win
+  one and lose the other, and the rule then says nothing.
+- Fixed cache multipliers in the document: they differ by model and change.
+- Waiting for production LM1: it spends the implementation before the
+  measurement that justifies it.
+
+Reversibility: cheap — a method, not code.
+
+### 2026-12-11 — LM2 reports correctness and reliability separately, against thresholds set first, on installed models
+
+Context: the review found that LM2's single ranking mixed a model's answers
+with whether it answered at all, set no minimum, and required a ~9 GB download.
+
+Chosen ([local-model-evaluation.md](local-model-evaluation.md), *LM2*):
+- **Two reports:** model correctness, and operational reliability (complete
+  answers among requests sent, GPU placement, latency, device losses).
+- **Default:** only a model meeting every threshold in both. Otherwise no
+  default, and which threshold each model missed.
+- **Thresholds:** proposed in the method, changeable by Ben before LM2 runs and
+  not after.
+- **Candidates:** the installed `qwen3.5:9b` and `gemma4:12b`, and `gemma4:e4b`
+  as a baseline. `qwen2.5-coder:14b` only if Ben authorises the download.
+- **Retries:** the harness never retries, as the tool never does.
+
+This supersedes the candidate list in *No default model until LM2 recommends
+one*, below; its decision that there is no default until LM2 stands.
+
+Rejected:
+- One combined score: a model that answers well but often fails at runtime
+  would rank as middling, hiding both facts.
+- Thresholds chosen after the results: they would be fitted to them.
+- Device losses deciding nothing: a user meets them whatever their cause.
+
+Reversibility: cheap — a method, not code.
+
+### 2026-12-11 — Approval: prompting modes prompt, dontAsk denies, SDK consent is host consent; two client versions
+
+Context: the review found the contract said the flag "prompts on every call in
+every permission mode". Claude Code's `dontAsk` denies instead, and plan mode
+may withhold the tool. The contract also used one "minimum version" both for
+what the server accepts and for what was verified.
+
+Chosen ([local-model-tool.md](local-model-tool.md), *Approval*):
+- **Prompting modes** (`default`, `acceptEdits`, `auto`,
+  `bypassPermissions`): a prompt before every call.
+- **Plan mode:** a prompt, a denial, or the tool withheld.
+- **`dontAsk`, `-p`, a permission-prompt tool:** denied, nothing sent.
+- **Agent SDK:** the host's `canUseTool` answer is the consent.
+- **Versions:** a *verified* version passed LM1.5 in full; the *minimum
+  supported* version is the lowest verified one. A newer version is accepted
+  as unverified, and the installer and doctor say which.
+- **Requests:** an approved successful call makes exactly two requests to
+  Ollama, the model list and one generation; never a second generation, never
+  a retry.
+
+This corrects the claim in *Claude Code's mandatory user interaction gates
+every call*, below; its choice of the flag and the client check stands.
+
+Rejected:
+- Treating `dontAsk` as a prompting mode: Claude Code denies there, and a test
+  expecting a prompt would fail for the right behaviour.
+- Requiring a person behind every SDK approval: the server cannot see one, so
+  the claim could not be checked.
+- One version number for both meanings: it either refuses newer clients or
+  claims verification nobody did.
+
+Reversibility: cheap — contract text and unimplemented checks.
+
+### 2026-12-11 — Ollama enforcement checked against 0.40.21: remote fields, `:local`, no truncation or shift
+
+Context: the review asked for the local-only and budget checks to name what
+Ollama 0.40.21 actually does. Found in the runtime
+([runtime checks](evidence/2026-12-11-runtime-checks.md)): `/api/tags` marks a
+remote model with `remote_model` and `remote_host`; a `:local` selector runs
+the local model and `:local:cloud` is refused; `truncate: false` turns an
+over-long prompt into HTTP 400 with nothing generated; `num_ctx` below 2048 is
+raised to 2048; `OLLAMA_DEBUG_LOG_REQUESTS` exists.
+
+Chosen:
+- **Model check:** refuse a model listed with either remote field or without a
+  digest; generate with `<name>:<tag>:local`.
+- **Budget:** every generation request sets `truncate: false` and
+  `shift: false`; the HTTP 400 maps to `input-too-large`; the byte preflight
+  and the output-truncation checks stay; *C* is at least 2048.
+- **Privacy:** the installer and doctor report `OLLAMA_DEBUG` and
+  `OLLAMA_DEBUG_LOG_REQUESTS` and change neither.
+- **Not yet seen:** `shift: false` ending with `done_reason` `length`, and
+  `:local` refusing a cloud alias. LM1.9 checks both against the installed
+  runtime, and the contract is amended if either fails.
+
+Rejected:
+- Relying on `truncate: false` alone and dropping the byte preflight: the
+  preflight refuses before any request and does not depend on Ollama.
+- Relying on the remote-field check alone: `:local` makes Ollama itself refuse
+  remote execution, which holds even if a field name changes.
+
+Reversibility: cheap — contract text and unimplemented checks.
+
+### 2026-12-11 — A dedicated proxy-independent HTTP agent (corrects "node:http ignores proxy variables")
+
+Context: the entry *The tool enforces local-only itself*, below, chose
+`node:http` because it "ignores proxy variables". The review pointed out that
+Node can honour them. On Node 26.12.1, with `HTTP_PROXY` set and
+`NODE_USE_ENV_PROXY=1` or `--use-env-proxy`, the global agent and `fetch` sent
+requests for 127.0.0.1 to the proxy; a dedicated `new http.Agent()` went
+direct, with or without `proxyEnv: {}`
+([runtime checks](evidence/2026-12-11-runtime-checks.md)).
+
+Chosen: one agent the server creates, `new http.Agent({ proxyEnv: {} })`; never
+the global agent, `fetch` or undici. LM1.2 tests it under both switches with a
+counting proxy, requires 0 requests to reach it, and runs in CI on Node 22.18
+and 24, with a control proving the test detects proxying.
+
+Rejected:
+- The global agent with `NO_PROXY=127.0.0.1`: it depends on an environment
+  the server does not own.
+- `fetch`: it is proxied under the same switches, and follows redirects.
+
+Reversibility: cheap — one line in an unimplemented server.
+
+### 2026-12-11 — The approval probe runner was rewritten, and its tests run on a fake Claude Code
+
+Context: the review found the first probe runner derived paths from its
+`Case` argument before validating it, reused a fixed temporary directory,
+deleted it recursively, and left Claude Code's built-in tools enabled. One
+headless run did call a built-in tool (`ToolSearch`).
+
+Chosen: the runner validates `Case` against a fixed set before touching the
+file system, creates a new uniquely named directory per run, deletes nothing,
+and passes `--tools ""` and `--strict-mcp-config`. A test script runs it
+against a fake `claude` that records its arguments and environment. The
+headless finding is unchanged and was not rerun; the evidence file says so.
+
+Rejected:
+- Rerunning the real probe now: it needs a Claude Code session against the
+  local model, which this review did not authorise.
+- Pester: only 3.4.0 is installed, so the tests are a plain PowerShell script.
+
+Reversibility: cheap — evidence tooling only.
+
+### 2026-12-11 — Prove delegation saves Sonnet use before claiming it
+
+Context: the tool was proposed to "route some request to local qwen, instead
+of Sonnet". In delegation, Sonnet writes the excerpt into the call as output
+and reads the result on every later request, so the tool can cost more Sonnet
+tokens than it saves. Nothing has measured which.
+
+Chosen: no saving is claimed. LM3 measures Sonnet direct, Sonnet via
+`local_ask`, and a local-only request, across seven fixed workloads
+([local-model-evaluation.md](local-model-evaluation.md)). Token counts come
+from session transcripts through AgentKit's `measure-session.ts`.
+Subscription consumption, API-equivalent price and measured spend are kept
+apart. The output is a recommendation per workload.
+
+Rejected:
+- Estimating savings from token arithmetic: the cache behaviour across later
+  requests decides the result, and only a transcript shows it.
+- Using an API key to measure spend directly: paid inference is not
+  authorised, and subscription use is what Ben actually consumes.
+- Measuring inside the pilot's agentic mode: LM1 is a single request, so the
+  pilot's numbers do not describe it.
+
+Reversibility: cheap — a method, not code.
+
+### 2026-12-11 — No default model until LM2 recommends one
+
+Context: the 2026-12-10 entry made `qwen2.5-coder:14b` the default. It is not
+installed, its fit on 12 GB is unmeasured, and the pilot compared only
+`qwen3.5:9b` and `gemma4:12b`, in a different mode from LM1.
+
+Chosen: this supersedes the 2026-12-10 default. The installer requires
+`-Model`, and the server has no built-in model. LM2 compares the three
+candidates on single requests, and its recommendation is recorded here. The
+~9 GB download waits for Ben's authorisation.
+
+Rejected:
+- Keeping `qwen2.5-coder:14b` as the default: it is chosen before any
+  measurement.
+- Defaulting to `qwen3.5:9b` because it is installed: the pilot measured it
+  in an agent loop, with 14 device losses, which says little about single
+  requests.
+
+Reversibility: cheap — one environment variable.
+
+### 2026-12-11 — The tool enforces local-only itself, and reports Ollama's cloud setting
+
+Context: the 2026-12-10 entry refused non-loopback hosts and `:cloud` names.
+That misses three things:
+- `localhost` resolves through the hosts file and DNS;
+- Ollama can expose a cloud model under a local-looking name;
+- a proxy variable inherited from Claude Code's environment could redirect
+  requests.
+
+On BEAST, Ollama reports `Ollama cloud disabled: false`.
+
+Chosen:
+- **Address:** literal `127.0.0.1` or `[::1]` only.
+- **Transport:** `node:http`, which ignores proxy variables and follows no
+  redirect.
+- **Model:** a per-call check of Ollama's model list that accepts only a model
+  with a digest and no remote fields, and puts the digest in the label.
+- **Runtime:** Node's permission model, so the process cannot write files or
+  start processes.
+- **Ollama's setting:** the installer reports `OLLAMA_NO_CLOUD` and
+  `OLLAMA_DEBUG` and changes neither.
+
+Rejected:
+- Setting `OLLAMA_NO_CLOUD=1` from the installer: a permanent workstation
+  change, which is Ben's decision, and it affects the gateway too.
+- `fetch`: it honours no proxy variable today, but it follows redirects by
+  default.
+- Trusting the name check alone: it does not catch an alias.
+
+Reversibility: cheap — all inside the unimplemented server and installer.
+
+### 2026-12-11 — Input is bounded by bytes, truncation is a failure, and nothing retries
+
+Context: the 2026-12-10 design checked the excerpt against "the configured
+context" without saying how tokens were counted, and treated any answer as a
+success. The pilot showed answers cut off at the limit, "token repeat limit
+reached" aborts, and Vulkan device losses mid-request.
+
+Chosen:
+- **Budget:** `task` ≤ 2048 bytes, and `task` + `excerpt` ≤ *C* − *R* − *T*
+  bytes. This holds because the candidate tokenizers emit at most one token
+  per byte. It is checked before any request, and an input over it is refused
+  whole.
+- **Success:** only `done_reason` `stop`; `length`, or the token sum reaching
+  *C*, is `output-truncated`.
+- **Failures:** each has a category. There is no retry and no fallback.
+- **Execution:** one deadline counted from receipt; one call in flight and two
+  queued.
+- **Cancellation:** closes the Ollama request and sends no response.
+
+Rejected:
+- Counting tokens with a bundled tokenizer: it adds a dependency per model
+  family, and it is still wrong by the template overhead.
+- Ollama's `/api/tokenize`: not available on every version, and it costs a
+  request per call.
+- Truncating input to fit: the model would answer about text it never saw.
+- Retrying once on a device loss: a retry that succeeds hides a runtime
+  failure, which the Arc investigation needs to see.
+
+Accepted cost: only about a third of the context is usable for input.
+
+Reversibility: cheap — the bound can be relaxed per model once LM2 measures
+its tokens per byte.
+
+### 2026-12-11 — Use the split MCP server SDK, pinned, instead of a handwritten server (supersedes 2026-12-10)
+
+Context: the 2026-12-10 entry justified a handwritten server by "three MCP
+methods". That understated it. A correct server also handles:
+- version negotiation and request ordering;
+- `ping` and cancellation;
+- the JSON-RPC error codes;
+- id correlation across concurrent requests;
+- stdio shutdown.
+
+The entry also judged the SDK by `@modelcontextprotocol/sdk`. Its 1.32.2
+release has 17 direct dependencies (`express`, `hono`, `cors`, `jose` and
+more) for HTTP transports and OAuth that a stdio server never uses. The SDK
+now also ships split packages. `@modelcontextprotocol/server` 2.5.0 has a
+`./stdio` export and supports `_meta` on a registered tool. Its latest
+protocol revision is `2025-11-25`. Installed with `--ignore-scripts`, it
+brings four packages in total, about 15.8 MB:
+- `@modelcontextprotocol/server`;
+- `@modelcontextprotocol/core`;
+- `zod`;
+- `@opentelemetry/api` (the API only, which does nothing without an SDK
+  registered).
+
+Chosen: `@modelcontextprotocol/server`, pinned exactly in
+`setup-llm/package.json` and locked. LM1.1 still tests every protocol
+behaviour by spawning the server, because the acceptance criteria are about
+this server, not the library. Where the SDK departs from the revision, the
+test records it, and the departure is either worked around in the server or
+accepted here by name.
+
+Rejected:
+- Handwritten: it reimplements cancellation, id correlation and version
+  negotiation. Each of those is an edge case that the protocol's maintainers
+  already track, and getting one wrong is a silent bug.
+- `@modelcontextprotocol/sdk` 1.x: the HTTP and OAuth dependency tree, as
+  above.
+- A third-party Ollama MCP server: rejected on 2026-12-10, still for the same
+  reasons.
+
+Accepted cost:
+- A runtime dependency, with version churn: seven 2.x minors since April 2026.
+- `zod` comes with it.
+- Node's permission model must also allow reads of `setup-llm/node_modules`.
+
+Reversibility: cheap — LM1.1's tests stay valid if the protocol code is
+replaced either way.
+
+### 2026-12-11 — Claude Code's mandatory user interaction gates every call (corrects the entry below)
+
+Context: the entry below accepted that, "under a permission mode that skips
+prompts, or with an allow rule added for the tool, the description is the
+only guard". That was wrong. Claude Code supports
+`_meta["anthropic/requiresUserInteraction"]: true` on an MCP tool. Its
+documentation says this prompts on every call in every permission mode, ignores
+allow rules, offers no "don't ask again", and denies the call where nobody can
+answer. On BEAST's Claude Code 2.1.337, a probe server confirmed the deny side
+headless:
+- `bypassPermissions`, `default` and `dontAsk` with allow rules, and a
+  `--permission-prompt-tool` that answered allow, each denied the flagged tool;
+- the server received 0 calls for it;
+- an unflagged tool ran.
+
+See [evidence](evidence/2026-12-11-approval-probe.md). `acceptEdits` and
+`auto` were inconclusive, because Ollama failed with device loss before any
+tool was called. The interactive prompt itself is not yet observed. The Agent SDK's `canUseTool` callback can approve
+these calls without a person.
+
+Chosen:
+- **Flag:** `local_ask` carries the flag, and the description keeps the
+  explicit-request rule.
+- **Client check:** the server refuses calls from any client other than
+  `claude-code` at or above the version LM1.5 verifies, with
+  `unverified-client` and no Ollama request.
+- **Claims:** under the Agent SDK, the design claims only that the host was
+  asked. It claims nothing for an unverified client.
+- **Unattended use:** fails closed.
+
+Rejected:
+- Relying on the description alone: the earlier error.
+- Hiding the tool from unverified clients in `tools/list`: a hidden tool fails
+  silently, while a listed one returns an error that says why.
+- An elicitation request from the server to confirm: it is shown by the same
+  client, adds nothing the flag does not, and fails where elicitation is
+  unsupported.
+- A confirmation argument: set by the caller, so it proves nothing (as before).
+
+Accepted cost: the client check trusts `clientInfo`, which a client can fake.
+It guards against a client that does not support the flag, not one that lies.
+
+Reversibility: cheap — nothing is implemented.
+
+### 2026-12-11 — Pilot evidence is kept as a sanitised report; the device-loss count is corrected
+
+Context: the entry below cites "13 times across 4 `qwen3.5:9b` runs" from
+memory of the run. Recounting Ollama's server log by timestamp gave
+different figures:
+- 14 losses across those 4 runs (11 in the 3 runs that were scored);
+- 6 losses during `gemma4` benchmarks the evening before, so device loss is
+  not specific to one model.
+
+Chosen: [evidence/2026-12-11-local-first-pilot.md](evidence/2026-12-11-local-first-pilot.md)
+records, per task:
+- repository and commit, model tag and digest, quantisation, runtime and
+  driver versions, and context;
+- timings, outcome, and failure class;
+- what was not recorded, stated as missing.
+
+Raw logs, prompts and transcripts stay on BEAST, outside the repository. The
+entry below is left as written; this entry corrects its count.
+
+Rejected:
+- Editing the entry below: the log is append-only.
+- Committing raw transcripts: they hold session content that is not the
+  repository's.
+- Re-running to fill gaps: the pilot answered its question, and a new run
+  would be a different experiment.
+
+Reversibility: cheap.
+
+### 2026-12-11 — `local_ask` is called only on Ben's request and takes a supplied excerpt
+
+Context: the local-first pilot on BEAST (2026-12-11) ran Claude Code directly
+against Ollama on five tasks. Without manual correction, `qwen3.5:9b` passed 2
+of 5 and `gemma4:12b` 1 of 5, plus 1 more after a one-line correction. Runs
+timed out at the 20-minute limit, aborted with Ollama's "token repeat limit
+reached", or lost the Vulkan device (13 times across 4 `qwen3.5:9b` runs).
+Local models handled short, clearly specified text edits; they did not handle
+test-gated fixes, behaviour-preserving refactors or runtime-correct PowerShell.
+The proposed tool let Sonnet decide when to call it and let it read files
+itself.
+
+Chosen: the tool runs only when Ben asks for the local model in the current
+request. Its description states that, and the installer adds no permission allow
+rule, so Claude Code asks before each call. It takes `task` and `excerpt` text
+only and reads nothing. The contract states that both the call and its result
+enter Sonnet's context, later requests to Anthropic and the session transcript.
+
+Rejected:
+- Sonnet calling the tool on its own judgement: the pilot gives no basis for
+  trusting local output without Ben choosing the task, and a wrong result costs
+  more Sonnet turns to find and undo than the call saved.
+- The tool reading `files` itself: it needed its own path, link, secret-name and
+  size rules because Claude Code's `Read` deny rules do not govern an MCP server —
+  a second file boundary to keep in step with the first. A supplied excerpt is
+  text the session already holds under Claude Code's own rules.
+- Giving the local model tools or an agent loop: the pilot's failures came from
+  exactly that mode.
+- Describing the tool as keeping text away from Anthropic: false, because the
+  excerpt is written by Sonnet and the result is read by Sonnet.
+- A server-side check that the user asked: any such argument is set by the
+  caller and proves nothing.
+
+Accepted cost: Sonnet spends output tokens copying the excerpt into the call.
+Under a permission mode that skips prompts, or with an allow rule added for
+the tool, the description is the only guard.
+
+Reversibility: cheap — nothing is implemented; a `files` input can be added
+later with the rules this removes.
+
+### 2026-12-10 — Write the local model tool's MCP server without the MCP SDK
+
+Context: the tool needs three MCP methods over stdio. The repository adds no
+dependency without a recorded reason, and its MCP dependency audit already
+treats mutable `npx` launch selectors as a risk.
+
+Chosen: one TypeScript file, run by the existing Node 22.18 requirement,
+implementing `initialize`, `tools/list` and `tools/call` over newline-delimited
+JSON-RPC. No package added.
+
+Rejected: `@modelcontextprotocol/sdk` (pulls a dependency tree for three methods);
+a third-party Ollama MCP server (unaudited, launched through a mutable selector,
+and typically exposes model pull/delete and arbitrary hosts); a Python server
+(the repository moved its last Python engine to Node on 2026-10-30).
+
+Reversibility: cheap — swapping in the SDK later changes one file.
+
+### 2026-12-10 — `qwen2.5-coder:14b` as the local tool's default model
+
+Context: Ben asked for Qwen. The Arc B580 has 12 GB of VRAM.
+
+Chosen: `qwen2.5-coder:14b` (about 9 GB), set by the tool's own environment
+variable, so the gateway's Gemma aliases stay unchanged. Its fit with an
+8192-token context is unmeasured; slice LM1 measures it and stops if it offloads
+to the CPU.
+
+Rejected: `qwen3-coder:30b` (about 19 GB, needs CPU offload on 12 GB); reusing
+`gemma4:12b` as the default (not what Ben asked for, though the variable allows
+it); a 7B Qwen (weaker; kept as the fallback to propose if the measurement fails).
+
+Reversibility: cheap — one environment variable at registration.
+
+### 2026-12-10 — The local model tool calls loopback Ollama directly
+
+Context: an MCP tool that calls the local model must break the MCP tool-plane
+rule (`setup-specification.md`: MCP tools get no "model routing credentials or
+private provider endpoints") one way or another. Ben chose direct Ollama.
+This narrows the 2026-10-08 rejection of "clients calling Ollama directly" for
+this tool only.
+
+Chosen: the tool calls Ollama on a loopback address, holds no key, refuses any
+other host and any `:cloud` model, and re-implements the gateway's
+no-silent-fallback rule itself. The MCP rule is narrowed to: an MCP tool may call
+loopback Ollama, and never receives a gateway, provider or cloud credential.
+
+Rejected: calling the gateway with its master key (opens every model route to a
+tool, which is what the rule forbids); a restricted gateway key for the tool alone
+(LiteLLM's scoped keys are expected to need a database the compose stack does not
+run — not verified, and it would grow the stack for one consumer).
+
+Accepted cost: the tool's requests miss the gateway's alias names and request
+logging, and Ollama has no authentication of its own — any local process can
+already call it, so the tool adds no new exposure.
+
+Reversibility: cheap — the tool is opt-in, and the narrowed rule reverts with it.
+
+### 2026-12-10 — Local model as a tool, not as a model router
+
+Context: Ben wants some requests in a Claude Code session to go to a local Qwen
+model, mixed with Sonnet in the same session.
+
+Chosen: Sonnet stays the session model and calls an opt-in MCP tool that sends
+self-contained text work to the local model and returns labelled, untrusted text.
+Contract: `design/local-model-tool.md`.
+
+Rejected:
+- Pointing `ANTHROPIC_BASE_URL` at the LiteLLM gateway and mapping some model
+  aliases to Qwen: one base URL carries every request in the session; Anthropic
+  does not support routing Claude Code to non-Claude models through a gateway;
+  it disables Remote Control; the subscription token passes through the proxy;
+  and Docker becomes a single point of failure for every session.
+- A per-subagent local model: Claude Code has no per-subagent base URL, so this
+  reduces to the router above.
+- A "Claude (local)" provider in SkyNetHR: possible per session, but cannot mix
+  within one session, and hosting or routing models is a SkyNetHR non-goal.
+
+Reversibility: cheap — nothing in the default setup changes.
 
 ### 2026-12-10 — `setup-ai-cluster.ps1 -Ollama` installs Ollama and downloads models
 Context: Ben asked for the local LLM setup to run end to end without manual steps. This supersedes two points of the 2026-10-08 entry *Serve Gemma 4 through Ollama behind the existing gateway*: that Ollama is a host install the operator performs, and that downloads stay explicit operator actions. The rest of that entry stands.
@@ -239,3 +1074,37 @@ Context: on an Intel Arc B580 with Ollama 0.40.21, the model runner intermittent
 Chosen: retry each failed runtime check once, with a `[WARN]` line; a second failure stops the setup.
 Rejected: no retry, which leaves an unattended setup to be rerun by hand; unloading models before each check, which was tried and did not prevent the crash; several retries, which would hide a model that cannot run here.
 Reversibility: cheap
+
+### 2026-12-13 — LM2 prompt text and which answers decide a fixture
+Context: S9 needs a request built as `local_ask` would build it, and no
+instruction text had been written. The method also gave each fixture 10 answers
+and did not say which of them decide a pass. Ben chose both before any run.
+Chosen: the short system instruction in local-model-tool.md, then `task`, a
+blank line and `excerpt` in one user message. A fixture passes on at least 3 of
+the 5 default-temperature answers. W6 validity is counted on the
+default-temperature answers sent with `format`.
+Rejected: no instruction (more prose around answers, which fails W6 checks);
+a majority of all 10 answers (temperature 0 is not how `local_ask` runs);
+every answer (stricter than the method asks).
+Reversibility: cheap before the first run, not after it
+
+### 2026-12-13 — W3 and W7 model code is screened before it runs
+Context: scoring W3 and W7 executes model-written code. Node's permission model
+blocks writes, child processes and workers, and leaves the network open.
+Chosen (Ben): screen each distinct answer first, and execute only those that use
+no network, dynamic import or other way out of the fixture's directory. An
+answer that fails screening is reported and not executed.
+Rejected: leave W3 and W7 unscored (6 of 21 fixtures, so no default could be
+named); run everything as is (unreviewed network access); a firewall rule (a
+setup change, out of S9's scope).
+Reversibility: cheap.
+
+### 2026-12-14 — LM2 names no CPU default
+Context: S9 measured `qwen3.5:9b`, `gemma4:12b` and `gemma4:e4b` on the CPU
+([evidence](evidence/2026-12-13-lm2-cpu.md)). Each misses the 70 % correctness
+threshold even if every fixture still waiting for a person's score passes.
+Chosen: no candidate qualifies. No default model, *C*, *R*, *T* or deadline is
+named, and production LM1 stays gated. `qwen2.5-coder:14b` is not measured.
+Rejected: deciding W6 on the `format` answers (changes the rule after the run);
+waiting for the person scores (they cannot change this result).
+Reversibility: cheap.

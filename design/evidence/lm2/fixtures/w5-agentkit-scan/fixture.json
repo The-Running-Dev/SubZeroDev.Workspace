@@ -1,0 +1,11 @@
+{
+  "id": "w5-agentkit-scan",
+  "workload": "W5",
+  "repository": "https://github.com/The-Running-Dev/SubZeroDev.AgentKit",
+  "commit": "669cbfa61302de466614321eec2b83477cac5335",
+  "path": "tools/lib/transcript-jsonl.ts",
+  "licence": "MIT",
+  "licenceFile": "licences/agentkit.txt",
+  "copyright": "Copyright (c) 2026 Ben Richards",
+  "scoredBy": "person"
+}

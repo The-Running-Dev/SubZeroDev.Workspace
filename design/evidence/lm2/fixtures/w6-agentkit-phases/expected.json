@@ -1,0 +1,32 @@
+[
+  {
+    "phase": "Brief",
+    "command": "/interview, or by hand",
+    "writes": "00-brief.md"
+  },
+  {
+    "phase": "Interrogate",
+    "command": "/brief",
+    "writes": "nothing"
+  },
+  {
+    "phase": "Design",
+    "command": "/design",
+    "writes": "10-design.md, 20-contract.md, 90-decisions.md"
+  },
+  {
+    "phase": "Red team (optional)",
+    "command": "/redteam",
+    "writes": "design/redteam/<date>-<target>.md"
+  },
+  {
+    "phase": "Plan",
+    "command": "/plan",
+    "writes": "30-slices.md, every slice Status: todo"
+  },
+  {
+    "phase": "Build",
+    "command": "/next",
+    "writes": "code, tests, one merged pull request per slice"
+  }
+]
