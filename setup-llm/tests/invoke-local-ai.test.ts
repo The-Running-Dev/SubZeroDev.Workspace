@@ -207,9 +207,10 @@ describe('S11.6 output', () => {
 describe('S11.7 cancellation', () => {
   // Windows cannot send a signal to one process; there Node gets Ctrl+C from the console.
   test('a signal closes the connection and prints one line', { skip: process.platform === 'win32' }, async () => {
-    const reached = new Promise<Promise<void>>((done) => { hang = (closed) => done(closed); });
+    // Boxed: a bare promise would be adopted, and waited for before the signal.
+    const reached = new Promise<{ closed: Promise<void> }>((done) => { hang = (closed) => done({ closed }); });
     const running = invoke(base, 'x');
-    const closed = await reached;
+    const { closed } = await reached;
     started.kill('SIGINT');
     const { stdout, stderr, code } = await running;
     await closed;
