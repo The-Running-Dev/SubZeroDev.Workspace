@@ -1,7 +1,7 @@
-# Standalone local command — proposed
+# Standalone local command
 
-Status: proposed on 2026-12-14 from Ben's answers to the P2 interview. Not
-accepted, and nothing below is implemented. Scope came from
+Status: implemented on 2026-12-14 by S10 to S13. Proposed the same day from
+Ben's answers to the P2 interview. Scope came from
 [local-ai-proposals.md § P2](local-ai-proposals.md#p2--standalone-local-command);
 slices are S10 to S13 in [30-slices.md](30-slices.md#s10--shared-local-inference-client).
 Where this file says "as `local_ask`", the rule is the one in
@@ -172,12 +172,11 @@ platform the setup scripts support:
 - Stores no model or device, and pulls nothing.
 - `-WhatIf` changes nothing.
 
-## Needs evidence
+## Evidence
 
-- That Node's permission model, on Node 22.18, 24 and BEAST's, refuses a read
-  of a file other than the granted one when the entry is type-stripped
-  TypeScript (S11, before the entry is written).
-- How PowerShell 7 delivers a native command's non-ASCII output down the
-  pipeline on each platform (S11).
-- That a live run on BEAST completes, with the model and device recorded
-  (S13).
+- Node's permission model refusing a read outside the grant, and PowerShell's
+  decoding of non-ASCII native output, are covered by
+  `setup-llm/tests/invoke-local-ai.test.ts` and `invoke-local-ai.Tests.ps1`
+  (decision log, S11).
+- The live run on BEAST:
+  [evidence](evidence/2026-12-14-invoke-local-ai-live.md) (S13).
