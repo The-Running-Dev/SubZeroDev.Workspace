@@ -539,7 +539,7 @@ Out of scope: any model run, the S9 harness, LM1 code, and
 ## S9 — LM2 on the CPU
 
 Status: todo
-Depends on: S9
+Depends on: S8
 
 Planned at Ben's request on 2026-12-13. Running it on BEAST needs Ben's
 authorisation. LM2.2 and LM2.3 on the CPU: P1 found no GPU runtime on the Arc
@@ -581,7 +581,7 @@ settings, and changes to fixtures, rubrics or thresholds after the first run.
 ## S10 — Shared local inference client
 
 Status: todo
-Depends on: S8
+Depends on: S9
 
 Planned at Ben's request on 2026-12-14, for P2. Contract:
 [local-command.md](local-command.md), *Shape*, and the `local_ask` rules it
