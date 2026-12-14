@@ -69,6 +69,11 @@ const isLoopbackUrl = (url: string): boolean => {
 
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 
+/** The most bytes the task and excerpt may hold together. */
+export const inputLimit = (input: Pick<AskRequest, 'contextSize' | 'outputReserve' | 'templateReserve'>): number =>
+  (input.contextSize ?? DEFAULTS.contextSize) - (input.outputReserve ?? DEFAULTS.outputReserve)
+  - (input.templateReserve ?? DEFAULTS.templateReserve);
+
 function check(input: AskRequest): Settings | Failure {
   const invalid = (message: string) => fail('invalid-arguments', message);
   const { task, excerpt, model, device } = input;
@@ -91,7 +96,7 @@ function check(input: AskRequest): Settings | Failure {
   }
   if (contextSize < MIN_CONTEXT) return invalid(`The context size must be at least ${MIN_CONTEXT}.`);
   if (timeoutSeconds > MAX_TIMEOUT_SECONDS) return invalid(`The timeout must be at most ${MAX_TIMEOUT_SECONDS} seconds.`);
-  const limit = contextSize - outputReserve - templateReserve;
+  const limit = inputLimit(input);
   if (limit <= 0) return invalid('The output and template reserves leave no room for input.');
 
   const taskBytes = Buffer.byteLength(task);

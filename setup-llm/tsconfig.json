@@ -9,5 +9,5 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["scripts/ai-settings.ts", "ai-cluster/tests/ai-settings.test.ts", "scripts/local-inference.ts", "tests/local-inference.test.ts"]
+  "include": ["scripts/ai-settings.ts", "ai-cluster/tests/ai-settings.test.ts", "scripts/local-inference.ts", "tests/local-inference.test.ts", "scripts/invoke-local-ai.ts", "tests/invoke-local-ai.test.ts", "tests/fixtures/permission-probe.ts"]
 }
