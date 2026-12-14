@@ -118,6 +118,34 @@ else {
     }
 }
 
+# vision and multimodal on a text-only model must show here, not answer without the image.
+if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+    . (Join-Path $clusterRoot 'scripts/OllamaProbe.ps1')
+    . (Join-Path $clusterRoot 'scripts/OllamaSetup.ps1')
+    $hostSetting = if ($env:OLLAMA_HOST) { $env:OLLAMA_HOST } else { '127.0.0.1:11434' }
+    $ollamaUrl = if ($hostSetting -match '^https?://') { $hostSetting.TrimEnd('/') } else { "http://$($hostSetting.TrimEnd('/'))" }
+
+    try {
+        $routes = Get-OllamaRouteModels -Lines @(Get-Content -LiteralPath $envFile) -Port ([Uri]$ollamaUrl).Port
+        if ($routes.Image.Count -gt 0) {
+            # Only now: OLLAMA_HOST does not matter when no image alias uses Ollama.
+            if (-not (Test-LoopbackUrl -Url $ollamaUrl)) { throw "OLLAMA_HOST is '$hostSetting', which is not loopback." }
+            try { $null = Invoke-RestMethod -Uri "$ollamaUrl/api/version" -TimeoutSec 5 }
+            catch {
+                Add-Check -Name 'image-routes' -Status 'warning' -Message 'Ollama is not reachable, so image input was not checked for vision and multimodal.'
+                $routes = $null
+            }
+            if ($null -ne $routes) {
+                Assert-OllamaImageRoute -ImageRoutes $routes.Image -GetCapability { param($model) Get-OllamaModelCapability -BaseUrl $ollamaUrl -Model $model }
+                Add-Check -Name 'image-routes' -Status 'ok' -Message 'vision and multimodal models on Ollama take images.'
+            }
+        }
+    }
+    catch {
+        Add-Check -Name 'image-routes' -Status 'error' -Message $_.Exception.Message
+    }
+}
+
 if (-not (Test-Path -LiteralPath $localInferenceConfig -PathType Leaf)) {
     Add-Check -Name 'local-inference-config' -Status 'warning' -Message 'local-inference.json not found. Create it from local-inference.example.json before host-native runs.'
 }

@@ -54,6 +54,14 @@ function Find-OllamaModel {
     return $null
 }
 
+function Get-OllamaModelCapability {
+    # What /api/show says a pulled model can do, for example completion or vision.
+    param([Parameter(Mandatory)][string]$BaseUrl, [Parameter(Mandatory)][string]$Model)
+
+    $show = Invoke-RestMethod -Uri "$BaseUrl/api/show" -Method Post -ContentType 'application/json' -Body (@{ model = $Model } | ConvertTo-Json) -TimeoutSec 30
+    return @(Get-OllamaField $show 'capabilities')
+}
+
 function ConvertTo-OllamaRate {
     param($Count, $DurationNs)
 

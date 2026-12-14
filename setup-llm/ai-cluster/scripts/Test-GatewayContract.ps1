@@ -85,6 +85,10 @@ $envLines = @(
     'LOCAL_EMBEDDINGS_BASE_URL=http://embeddings-backend:8082/v1'
     'LOCAL_FAST_BASE_URL=http://coding-backend:8081/v1'
     'LOCAL_FAST_MODEL=openai/gemma4:e4b'
+    'LOCAL_CODING_MODEL=openai/contract-coding'
+    'LOCAL_GENERAL_MODEL=openai/contract-general'
+    'LOCAL_VISION_MODEL=openai/contract-vision'
+    'LOCAL_MULTIMODAL_MODEL=openai/contract-text-only'
 )
 
 $envLines | Set-Content -LiteralPath $tempEnvFile -Encoding UTF8
@@ -148,15 +152,25 @@ try {
         throw 'Chat completion response did not include assistant content.'
     }
 
-    # The backend model id is environment-driven (LOCAL_FAST_MODEL); the mock echoes what it was asked for.
-    $fastBody = @{
-        model = 'fast'
-        messages = @(@{ role = 'user'; content = 'say hello' })
-    } | ConvertTo-Json -Depth 8
+    # Each alias has its own backend model setting; the mock echoes what it was asked for.
+    $aliasModels = [ordered]@{
+        coding = 'contract-coding'
+        general = 'contract-general'
+        vision = 'contract-vision'
+        multimodal = 'contract-text-only'
+        fast = 'gemma4:e4b'
+    }
+    foreach ($alias in $aliasModels.Keys) {
+        $aliasBody = @{
+            model = $alias
+            messages = @(@{ role = 'user'; content = 'say hello' })
+        } | ConvertTo-Json -Depth 8
 
-    $fast = Invoke-RestMethod -Uri "http://127.0.0.1:$GatewayPort/v1/chat/completions" -Headers $authHeader -Method Post -ContentType 'application/json' -Body $fastBody
-    if ([string]$fast.choices[0].message.content -notmatch 'requested=gemma4:e4b') {
-        throw "Fast alias did not forward the environment-configured backend model id. Got: $($fast.choices[0].message.content)"
+        $reply = Invoke-RestMethod -Uri "http://127.0.0.1:$GatewayPort/v1/chat/completions" -Headers $authHeader -Method Post -ContentType 'application/json' -Body $aliasBody
+        $expected = "requested=$($aliasModels[$alias]) "
+        if (-not ([string]$reply.choices[0].message.content).Contains($expected)) {
+            throw "Alias '$alias' did not forward its own backend model id. Expected $expected, got: $($reply.choices[0].message.content)"
+        }
     }
 
     $multimodalBody = @{
@@ -178,6 +192,14 @@ try {
     }
     if ($multimodal.choices[0].message.content -notmatch 'image_url') {
         throw 'Multimodal request did not preserve multimodal-shaped content through the gateway.'
+    }
+
+    # multimodal points at a model without image input here: the request must fail,
+    # neither answered without the image nor sent to another alias's model.
+    $textOnlyBody = $multimodalBody -replace '"model":\s*"vision"', '"model": "multimodal"'
+    $textOnly = Invoke-WebRequest -Uri "http://127.0.0.1:$GatewayPort/v1/chat/completions" -Headers $authHeader -Method Post -ContentType 'application/json' -Body $textOnlyBody -SkipHttpErrorCheck
+    if ($textOnly.StatusCode -ne 400) {
+        throw "An image request to a text-only model returned $($textOnly.StatusCode): $($textOnly.Content)"
     }
 
     $streamBody = @{

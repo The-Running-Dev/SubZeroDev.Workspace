@@ -17,6 +17,12 @@ services:
       LOCAL_CODING_BASE_URL: ${LOCAL_CODING_BASE_URL:-http://host.docker.internal:8081/v1}
       LOCAL_EMBEDDINGS_BASE_URL: ${LOCAL_EMBEDDINGS_BASE_URL:-http://host.docker.internal:8082/v1}
       LOCAL_CODING_MODEL: ${LOCAL_CODING_MODEL:-openai/local-coding}
+      LOCAL_GENERAL_MODEL: ${LOCAL_GENERAL_MODEL:-${LOCAL_CODING_MODEL:-openai/local-coding}}
+      LOCAL_GENERAL_BASE_URL: ${LOCAL_GENERAL_BASE_URL:-${LOCAL_CODING_BASE_URL:-http://host.docker.internal:8081/v1}}
+      LOCAL_VISION_MODEL: ${LOCAL_VISION_MODEL:-${LOCAL_CODING_MODEL:-openai/local-coding}}
+      LOCAL_VISION_BASE_URL: ${LOCAL_VISION_BASE_URL:-${LOCAL_CODING_BASE_URL:-http://host.docker.internal:8081/v1}}
+      LOCAL_MULTIMODAL_MODEL: ${LOCAL_MULTIMODAL_MODEL:-${LOCAL_CODING_MODEL:-openai/local-coding}}
+      LOCAL_MULTIMODAL_BASE_URL: ${LOCAL_MULTIMODAL_BASE_URL:-${LOCAL_CODING_BASE_URL:-http://host.docker.internal:8081/v1}}
       LOCAL_FAST_MODEL: ${LOCAL_FAST_MODEL:-openai/local-coding}
       LOCAL_FAST_BASE_URL: ${LOCAL_FAST_BASE_URL:-http://host.docker.internal:8081/v1}
       LOCAL_EMBEDDINGS_MODEL: ${LOCAL_EMBEDDINGS_MODEL:-openai/local-embeddings}

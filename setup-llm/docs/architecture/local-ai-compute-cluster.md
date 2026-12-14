@@ -146,22 +146,24 @@ The MVP now exposes additional capability aliases for provider-neutral multimoda
 - `vision`
 - `multimodal`
 
+Each chat alias has its own `LOCAL_<ALIAS>_MODEL` and `LOCAL_<ALIAS>_BASE_URL`. `general`, `vision` and `multimodal` use the `coding` values until their own are set.
+
 Current capability matrix:
 
 | Alias | Default backend | Notes |
 | --- | --- | --- |
 | `coding` | local coding backend | Text-first code/chat generation |
-| `general` | local coding backend | General text generation |
-| `vision` | local coding backend | Multimodal-shaped chat requests are routed here for deterministic MVP validation |
-| `multimodal` | local coding backend | Same backend as `vision`; reserved for future provider-specific multimodal swaps |
+| `general` | same as `coding` | General text generation |
+| `vision` | same as `coding` | Image input; its model must accept images |
+| `multimodal` | same as `coding` | Image input; its model must accept images |
 | `embeddings` | local embeddings backend | Separate vector route |
 | `fast` | local fast backend (`LOCAL_FAST_BASE_URL`) | Smaller model for short requests; defaults to the coding backend |
 
 Mismatch handling:
 
 - Unsupported multimodal capabilities must fail explicitly instead of falling back silently.
-- If a future provider advertises a narrower capability set, the gateway config or diagnostics must make the mismatch visible.
-- The gateway contract test now includes a multimodal-shaped chat request to prove the route remains stable without client changes.
+- For routes served by Ollama, `setup-ai-cluster.ps1 -Ollama` and `doctor-ai-cluster.ps1` fail when the `vision` or `multimodal` model has no image input. Other backends are not checked in advance; their own refusal reaches the client.
+- The gateway contract test checks that each alias sends its own model id, and that an image request to a text-only model fails instead of being answered without the image.
 
 ### Automated Validation and CI (T9)
 

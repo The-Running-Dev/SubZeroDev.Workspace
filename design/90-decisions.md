@@ -1206,3 +1206,16 @@ Chosen: drop both rules. The tier table and the work banner stay as guidance.
 Rejected: keeping them as repository overrides, which stops the unattended plan
 runs the kit is built for.
 Reversibility: cheap.
+
+### 2026-12-15 — Alias settings follow coding until set (#98)
+Context: #98 gives `general`, `vision` and `multimodal` their own model and base
+URL, "defaulting to the current shared value". That value is whatever `coding` is
+set to, which differs between installs.
+Chosen: an unset or empty alias setting reads the `coding` one, so an existing
+`.env` behaves as before. The Ollama profile block does not set them. Image input
+is checked from what Ollama's `/api/show` reports.
+Rejected: literal defaults per alias, which would move the image aliases off a
+custom coding model on upgrade; adding them to the Ollama profile, for the same
+reason; a LiteLLM pre-call hook with declared image support, a new component that
+trusts a declaration instead of the model.
+Reversibility: cheap.

@@ -31,6 +31,8 @@ Every local route reads its model id from the environment (`LOCAL_*_MODEL`) as w
 
 - `embeddings` goes to `embeddinggemma`; Gemma 4 is not an embeddings model
 
+`general`, `vision` and `multimodal` follow `coding` unless you set `LOCAL_GENERAL_MODEL`, `LOCAL_VISION_MODEL` or `LOCAL_MULTIMODAL_MODEL` (and the matching `_BASE_URL`). If you point `coding` at a model without image input, set the `vision` and `multimodal` models too.
+
 `setup-ai-cluster.ps1 -Ollama` applies the block for you, without overwriting values you set. See [AI Cluster Operations](../getting-started/ai-cluster-operations.md).
 
 Ollama's OpenAI-compatible endpoint routes on the model id. llama-server ignores it. That is why the id moved into the environment rather than into a second set of routes.

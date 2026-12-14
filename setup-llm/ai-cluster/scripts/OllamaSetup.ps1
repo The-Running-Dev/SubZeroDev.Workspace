@@ -90,15 +90,36 @@ function Get-OllamaRouteModels {
     $map = Get-EnvLineMap -Lines $Lines
     $chat = [System.Collections.Generic.List[string]]::new()
     $embeddings = [System.Collections.Generic.List[string]]::new()
-    foreach ($route in 'CODING', 'FAST', 'EMBEDDINGS') {
-        $baseUrl = [string]$map["LOCAL_${route}_BASE_URL"]
-        if ($baseUrl -notmatch ":$Port(/|$)") { continue }
-        $model = ([string]$map["LOCAL_${route}_MODEL"]) -replace '^openai/', ''
+    $image = [System.Collections.Generic.List[object]]::new()
+    foreach ($route in 'CODING', 'GENERAL', 'VISION', 'MULTIMODAL', 'FAST', 'EMBEDDINGS') {
+        # As in compose.yaml: an unset or empty alias setting is the coding one.
+        $settings = @{}
+        foreach ($name in 'BASE_URL', 'MODEL') {
+            $key = "LOCAL_${route}_$name"
+            if ($route -in 'GENERAL', 'VISION', 'MULTIMODAL' -and [string]::IsNullOrWhiteSpace($map[$key])) { $key = "LOCAL_CODING_$name" }
+            $settings[$name] = [string]$map[$key]
+        }
+        if ($settings['BASE_URL'] -notmatch ":$Port(/|$)") { continue }
+        $model = $settings['MODEL'] -replace '^openai/', ''
         if ([string]::IsNullOrWhiteSpace($model)) { throw "LOCAL_${route}_BASE_URL points at Ollama but LOCAL_${route}_MODEL is empty." }
         if ($model -match '[:-]cloud$') { throw "LOCAL_${route}_MODEL names an Ollama cloud tag ($model); it would send prompts off this machine." }
+        # Capabilities are asked of this machine's Ollama, so only routes that reach it.
+        if ($route -in 'VISION', 'MULTIMODAL' -and $settings['BASE_URL'] -match '//(host\.docker\.internal|127\.0\.0\.1|localhost|\[::1\]):') { $image.Add([pscustomobject]@{ Route = $route; Model = $model }) }
         # Not "$list = if ...": an empty list leaving an if block unrolls to $null.
         if ($route -eq 'EMBEDDINGS') { $list = $embeddings } else { $list = $chat }
         if (-not $list.Contains($model)) { $list.Add($model) }
     }
-    return [pscustomobject]@{ Chat = @($chat); Embeddings = @($embeddings) }
+    return [pscustomobject]@{ Chat = @($chat); Embeddings = @($embeddings); Image = @($image) }
+}
+
+function Assert-OllamaImageRoute {
+    # A text-only model behind vision or multimodal must fail here, not answer
+    # without the image. GetCapability returns what /api/show lists for a model.
+    param([object[]]$ImageRoutes, [Parameter(Mandatory)][scriptblock]$GetCapability)
+
+    foreach ($entry in $ImageRoutes) {
+        if (@(& $GetCapability $entry.Model) -notcontains 'vision') {
+            throw "LOCAL_$($entry.Route)_MODEL resolves to $($entry.Model), which has no image input. Set LOCAL_$($entry.Route)_MODEL in .env to a model that takes images."
+        }
+    }
 }

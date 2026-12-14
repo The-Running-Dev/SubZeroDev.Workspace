@@ -208,6 +208,8 @@ function Invoke-OllamaSetup {
         return
     }
 
+    Assert-OllamaImageRoute -ImageRoutes $models.Image -GetCapability { param($model) Get-OllamaModelCapability -BaseUrl $ollamaUrl -Model $model }
+
     foreach ($model in $models.Chat) {
         $check = Join-Path $clusterRoot 'scripts/Test-OllamaRuntime.ps1'
         & $check -Force -BaseUrl $ollamaUrl -Model $model

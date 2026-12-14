@@ -71,6 +71,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._write_json(400, {"error": {"message": "chat disabled", "type": "invalid_request_error"}})
                 return
 
+            # A model named *text-only* stands in for one without image input.
+            if "text-only" in str(body.get("model", "")) and any(
+                isinstance(part, dict) and part.get("type") == "image_url"
+                for msg in body.get("messages", [])
+                if isinstance(msg.get("content"), list)
+                for part in msg["content"]
+            ):
+                self._write_json(400, {"error": {"message": "image input is not supported", "type": "invalid_request_error"}})
+                return
+
             prompt_text = ""
             for msg in body.get("messages", []):
                 prompt_text += str(msg.get("content", "")) + " "
