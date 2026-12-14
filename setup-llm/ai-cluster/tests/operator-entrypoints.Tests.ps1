@@ -76,10 +76,10 @@ exit 0
         }
 
         function Start-StandInServer {
-            param([int]$Port)
+            param([int]$Port, [string]$Capabilities = '"completion","vision"')
 
-            Start-ThreadJob -ArgumentList $port {
-                param($port)
+            Start-ThreadJob -ArgumentList $port, $Capabilities {
+                param($port, $capabilities)
                 $listener = [System.Net.HttpListener]::new()
                 $listener.Prefixes.Add("http://127.0.0.1:$port/")
                 $listener.Start()
@@ -91,6 +91,7 @@ exit 0
                         $body = switch ($context.Request.Url.AbsolutePath) {
                             '/api/version' { '{"version":"test"}' }
                             '/api/tags' { '{"models":[{"name":"gemma4:e4b"}]}' }
+                            '/api/show' { "{`"capabilities`":[$capabilities]}" }
                             default { '{"data":[]}' }
                         }
                         $bytes = [System.Text.Encoding]::UTF8.GetBytes($body)
@@ -169,6 +170,24 @@ exit 0
             $second = Invoke-Setup -Sandbox $sandbox -Port $port
             $second.ExitCode | Should -Be 0 -Because $second.Output
             Get-Content -LiteralPath $sandbox.Env -Raw | Should -Be $envText
+        }
+        finally {
+            Stop-Job $server
+            Remove-Job $server -Force
+        }
+    }
+
+    It 'stops before starting anything when an image alias model is text-only' {
+        $sandbox = New-SetupSandbox
+        $port = Get-FreePort
+        $server = Start-StandInServer -Port $port -Capabilities '"completion"'
+
+        try {
+            $result = Invoke-Setup -Sandbox $sandbox -Port $port
+
+            $result.ExitCode | Should -Not -Be 0
+            $result.Output | Should -Match 'no image input'
+            @(Get-Content -LiteralPath $sandbox.Log) -match '^docker compose .* up ' | Should -BeNullOrEmpty
         }
         finally {
             Stop-Job $server

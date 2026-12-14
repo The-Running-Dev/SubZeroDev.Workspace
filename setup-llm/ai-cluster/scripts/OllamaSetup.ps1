@@ -103,7 +103,8 @@ function Get-OllamaRouteModels {
         $model = $settings['MODEL'] -replace '^openai/', ''
         if ([string]::IsNullOrWhiteSpace($model)) { throw "LOCAL_${route}_BASE_URL points at Ollama but LOCAL_${route}_MODEL is empty." }
         if ($model -match '[:-]cloud$') { throw "LOCAL_${route}_MODEL names an Ollama cloud tag ($model); it would send prompts off this machine." }
-        if ($route -in 'VISION', 'MULTIMODAL') { $image.Add([pscustomobject]@{ Route = $route; Model = $model }) }
+        # Capabilities are asked of this machine's Ollama, so only routes that reach it.
+        if ($route -in 'VISION', 'MULTIMODAL' -and $settings['BASE_URL'] -match '//(host\.docker\.internal|127\.0\.0\.1|localhost|\[::1\]):') { $image.Add([pscustomobject]@{ Route = $route; Model = $model }) }
         # Not "$list = if ...": an empty list leaving an if block unrolls to $null.
         if ($route -eq 'EMBEDDINGS') { $list = $embeddings } else { $list = $chat }
         if (-not $list.Contains($model)) { $list.Add($model) }

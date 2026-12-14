@@ -88,6 +88,15 @@ Describe 'Ollama route profile' {
         @($models.Image).Route | Should -Be 'MULTIMODAL'
     }
 
+    It 'does not check the local Ollama for an image alias on another host' {
+        $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
+            'LOCAL_VISION_BASE_URL=http://gpu-box:11434/v1', 'LOCAL_VISION_MODEL=openai/remote-model'
+
+        $models = Get-OllamaRouteModels -Lines $lines
+
+        @($models.Image).Route | Should -Be 'MULTIMODAL'
+    }
+
     It 'refuses a cloud tag on an alias with its own setting' {
         $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
             'LOCAL_VISION_MODEL=openai/gemma4:31b-cloud'
