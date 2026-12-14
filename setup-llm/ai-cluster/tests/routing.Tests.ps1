@@ -18,6 +18,20 @@ Describe 'LiteLLM route contract skeleton' {
         $configText | Should -Not -Match 'model:\s*openai/'
     }
 
+    It 'gives each chat alias its own model and base URL setting' {
+        foreach ($alias in @('coding', 'general', 'vision', 'multimodal')) {
+            $prefix = 'LOCAL_' + $alias.ToUpperInvariant()
+            $configText | Should -Match "model_name:\s*$alias\s+litellm_params:\s+model:\s*os\.environ/${prefix}_MODEL\s+api_base:\s*os\.environ/${prefix}_BASE_URL"
+        }
+    }
+
+    It 'defaults the general, vision, and multimodal settings to the coding ones' {
+        foreach ($route in 'GENERAL', 'VISION', 'MULTIMODAL') {
+            $composeText | Should -Match "LOCAL_${route}_MODEL:\s*\$\{LOCAL_${route}_MODEL:-\$\{LOCAL_CODING_MODEL:-openai/local-coding\}\}"
+            $composeText | Should -Match "LOCAL_${route}_BASE_URL:\s*\$\{LOCAL_${route}_BASE_URL:-\$\{LOCAL_CODING_BASE_URL:-http://host\.docker\.internal:8081/v1\}\}"
+        }
+    }
+
     It 'defaults the backend model ids to the llama-server names' {
         $composeText | Should -Match 'LOCAL_CODING_MODEL:\s*\$\{LOCAL_CODING_MODEL:-openai/local-coding\}'
         $composeText | Should -Match 'LOCAL_FAST_MODEL:\s*\$\{LOCAL_FAST_MODEL:-openai/local-coding\}'
@@ -53,6 +67,46 @@ Describe 'Ollama route profile' {
         $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:31b-cloud'
 
         { Get-OllamaRouteModels -Lines $lines } | Should -Throw '*cloud tag*'
+    }
+
+    It 'follows the coding route for an alias without its own setting' {
+        $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
+            'LOCAL_GENERAL_MODEL=openai/qwen3.5:9b', 'LOCAL_VISION_MODEL='
+
+        $models = Get-OllamaRouteModels -Lines $lines
+
+        $models.Chat | Should -Be @('gemma4:12b', 'qwen3.5:9b')
+        ($models.Image | ForEach-Object { "$($_.Route)=$($_.Model)" }) | Should -Be @('VISION=gemma4:12b', 'MULTIMODAL=gemma4:12b')
+    }
+
+    It 'leaves out an image alias that points somewhere other than Ollama' {
+        $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
+            'LOCAL_VISION_BASE_URL=http://my-box:9000/v1', 'LOCAL_VISION_MODEL=openai/other'
+
+        $models = Get-OllamaRouteModels -Lines $lines
+
+        @($models.Image).Route | Should -Be 'MULTIMODAL'
+    }
+
+    It 'refuses a cloud tag on an alias with its own setting' {
+        $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
+            'LOCAL_VISION_MODEL=openai/gemma4:31b-cloud'
+
+        { Get-OllamaRouteModels -Lines $lines } | Should -Throw '*LOCAL_VISION_MODEL*cloud tag*'
+    }
+
+    It 'refuses an image alias whose model has no image input' {
+        $routes = [pscustomobject]@{ Route = 'VISION'; Model = 'coder' }, [pscustomobject]@{ Route = 'MULTIMODAL'; Model = 'sees' }
+        $capabilities = @{ coder = @('completion', 'tools'); sees = @('completion', 'vision') }
+
+        { Assert-OllamaImageRoute -ImageRoutes $routes -GetCapability { param($model) $capabilities[$model] } } |
+            Should -Throw '*LOCAL_VISION_MODEL*coder*no image input*'
+    }
+
+    It 'accepts image aliases whose models take images' {
+        $routes = @([pscustomobject]@{ Route = 'VISION'; Model = 'sees' })
+
+        { Assert-OllamaImageRoute -ImageRoutes $routes -GetCapability { @('completion', 'vision') } } | Should -Not -Throw
     }
 
     It 'checks gateway health without calling every backend model' {
