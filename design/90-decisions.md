@@ -1176,3 +1176,12 @@ Chosen: the check that no request reaches the proxy runs on every version; the
 Rejected: requiring the control everywhere, which fails on 22.18; raising the
 minimum Node version for a test.
 Reversibility: cheap.
+
+### 2026-12-14 — Model tiers and session length follow the kit
+Context: `AGENTS.md` stopped work on a model-tier mismatch and required one slice
+per session. The kit's shared rules never gate a session on the model, and `/next`
+continues through the plan in one session.
+Chosen: drop both rules. The tier table and the work banner stay as guidance.
+Rejected: keeping them as repository overrides, which stops the unattended plan
+runs the kit is built for.
+Reversibility: cheap.

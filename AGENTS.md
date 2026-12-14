@@ -61,7 +61,7 @@ Name model *families*, never pinned versions. Version identifiers churn; family 
 - **Never use `max` effort unless I ask for it by name.**
 - **`xhigh` is for one question, not one pipeline.** Running a whole design phase at `xhigh` is not rigour, it is a substitute for asking a precise question.
 - **Escalate rather than guess.** A high-volume task that raises an implementation question becomes implementation tier; an implementation task that raises an architectural question becomes deep reasoning. **Do not keep implementing while that uncertainty is unresolved.**
-- **Open substantive work with a banner, then gate on it.** Before starting anything beyond a trivial lookup, state what the work is (task or command, plus slice id if applicable) and the tier it requires per *Command routing* or the table above. **It is a heading, not a sentence** — three plain lines fenced above and below by a rule of `=`, labels and tier names in Title Case, never folded into a paragraph. For example:
+- **Open substantive work with a banner.** Before starting anything beyond a trivial lookup, state what the work is (task or command, plus slice id if applicable) and the tier it requires per *Command routing* or the table above. **It is a heading, not a sentence** — three plain lines fenced above and below by a rule of `=`, labels and tier names in Title Case, never folded into a paragraph. For example:
 
   ```
   ===============================
@@ -71,13 +71,13 @@ Name model *families*, never pinned versions. Version identifiers churn; family 
   ===============================
   ```
 
-  Then check the session's actual model against the required family, matching against *Vendor model aliases* below when the reported name is not in the table above. **The comparison is always by tier, never by literal name.** A required tier is often written using its Claude alias (`sonnet`, `opus`, `haiku` — including inside *Command routing*, next) because that is the primary table's first column; a Codex or other non-Claude session resolves its own reported name to a tier via the primary table or the alias list, then checks that *tier* against the tier the required name belongs to, not against the literal string. `Terra` resolving to Implementation and a requirement written as `sonnet, medium` is a match, not a mismatch, because both name the same row. If it matches exactly, proceed without further comment. Any mismatch gates the same way, in either direction: **stop before doing any expensive work**, name the tier the task actually needs, and wait — do not proceed on the wrong tier unless the user explicitly overrides after seeing the mismatch. Under-powered, name the stronger model needed. Over-powered, name the lighter tier that fits — running deep reasoning against implementation-tier work is the same unbudgeted cost as running implementation-tier reasoning against a task that needed more of it, just paid in the other direction. Where the model itself can't be changed mid-session (*Division of control*, next), the override this gate waits for can also be "cap your own reasoning effort to the lighter tier and proceed" rather than a model swap.
+  The tier is guidance for choosing a model or a subagent. **It never gates a session** (`AGENTS.shared.md` § *Models*): run at whatever model the session has, without stopping or asking.
 
 **Division of control.** I set the session model. You set subagent models and scale your own reasoning depth. You cannot change your own session model.
 
 ### Vendor model aliases
 
-The table above names each vendor's primary identity for a tier. A vendor's own tooling can report a session under a different name for the same tier — Codex has been observed reporting `Sol`, `Terra`, `Luna`, `Codex Spark`, and `GPT-5`, none of which appear in the table above. A name below is a **synonym for an existing tier row, never a new tier of its own**; the gate matches on tier, not on which name the vendor happened to print.
+The table above names each vendor's primary identity for a tier. A vendor's own tooling can report a session under a different name for the same tier — Codex has been observed reporting `Sol`, `Terra`, `Luna`, `Codex Spark`, and `GPT-5`, none of which appear in the table above. A name below is a **synonym for an existing tier row, never a new tier of its own**; compare by tier, not by which name the vendor happened to print.
 
 | Vendor | Reported as | Tier |
 |---|---|---|
@@ -87,7 +87,7 @@ The table above names each vendor's primary identity for a tier. A vendor's own 
 | Codex | `Codex Spark` | Implementation |
 | Codex | `GPT-5` | Implementation |
 
-**`xhigh` still has no confirmed Codex alias.** A session reporting a name that matches neither the table above nor this list is a real mismatch — the gate stops on it, same as any other mismatch. Add a row here, never a new column above, when another vendor name turns up; that is what keeps the primary table one identity per vendor per tier instead of an accumulating list of historical names.
+**`xhigh` still has no confirmed Codex alias.** Add a row here, never a new column above, when another vendor name turns up; that is what keeps the primary table one identity per vendor per tier instead of an accumulating list of historical names.
 
 ### Command routing
 
@@ -115,12 +115,12 @@ Routing says which model runs a command. This says **when a session must end.** 
 | Boundary | Rule | Why |
 |---|---|---|
 | `/design` → `/redteam` | **Fresh session, and a different vendor.** | A model recognises its own output distribution and defends it. Fresh context on the same model is already the weak form; the same session is not a review at all. |
-| Any stage that writes an artifact → the next | Fresh. | The next stage's input is the committed file. A session that also remembers the arguments behind it will design against the arguments. |
-| `/plan` → `/next` | Fresh, and **one slice per session**. | A slice that does not fit one session without compaction is too large — that is a `/plan` defect, so say so rather than pressing on. |
+| Any design stage that writes an artifact → the next | Fresh. | The next stage's input is the committed file. A session that also remembers the arguments behind it will design against the arguments. |
+| `/plan` → `/next` | Fresh. `/next` then continues slice by slice in the same session. | The plan is the committed file. Session length is not a reason to stop (`AGENTS.shared.md`, `skills/next/SKILL.md`). |
 | implementation → its pull request | **Same session.** | The pull request comes from the branch and worktree the work just produced. The gate report goes into its `Verified` section **verbatim**, with the did-not-run list; a fresh session would restate it from a summary, which is the fabricated gate result *Verification* exists to prevent. |
 | implementation → `/align` | Fresh. | It compares the tree against the docs. The session that wrote the code carries what it *intended* to write, which is the one thing the comparison must not be given. |
 
-**Compaction is a boundary you did not choose.** If a session compacts mid-slice, report it — the slice was mis-sized, and the work after the compaction was done against a summary of the contract rather than the contract.
+**Compaction is not a stop.** After one, reread the slice and the contract from the tree rather than trusting the summary.
 
 **End a response that lands on a fresh-session boundary with a banner, not a footnote.** A boundary buried in the last sentence of a report gets carried into the next reply of the same session out of habit, which is the exact failure the boundary exists to prevent. Set it off as a heading in the same form as the [work-start banner](#model-effort-and-review-budget) — `=` rules, Title Case, plain lines — naming: the boundary just crossed, the next command, and its tier from *Command routing*. For example:
 
