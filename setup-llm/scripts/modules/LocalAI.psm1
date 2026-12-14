@@ -11,7 +11,7 @@ catch { Write-Verbose "The console output encoding could not be set: $_" }
 $script:Entry = Join-Path (Split-Path $PSScriptRoot) 'invoke-local-ai.ts'
 $script:Client = Join-Path (Split-Path $PSScriptRoot) 'local-inference.ts'
 
-function Stop-LocalAI([string] $Category, [string] $Message) {
+function Write-LocalAIFailure([string] $Category, [string] $Message) {
     [Console]::Error.WriteLine("Invoke-LocalAI: ${Category}: $Message")
     $global:LASTEXITCODE = 1
 }
@@ -19,31 +19,31 @@ function Stop-LocalAI([string] $Category, [string] $Message) {
 # The one file -Path names, with a link followed, or nothing after a refusal.
 function Resolve-LocalAIFile([string] $Path) {
     if ($IsWindows -and ($Path -replace '^[A-Za-z]:', '').Contains(':')) {
-        return Stop-LocalAI 'not-a-file' 'A stream or drive path is not a file.'
+        return Write-LocalAIFailure 'not-a-file' 'A stream or drive path is not a file.'
     }
     # Node reads '*' in a grant as a wildcard.
-    if ($Path.Contains('*')) { return Stop-LocalAI 'not-a-file' 'A wildcard pattern is not one file.' }
+    if ($Path.Contains('*')) { return Write-LocalAIFailure 'not-a-file' 'A wildcard pattern is not one file.' }
     try {
         $expanded = $Path -replace '^~(?=$|[\\/])', $HOME
         $full = [System.IO.Path]::GetFullPath($expanded, (Get-Location -PSProvider FileSystem).ProviderPath)
-        if ($full.StartsWith('\\.\')) { return Stop-LocalAI 'not-a-file' 'A device is not a file.' }
-        if ([System.IO.Directory]::Exists($full)) { return Stop-LocalAI 'not-a-file' 'The path is a directory.' }
+        if ($full.StartsWith('\\.\')) { return Write-LocalAIFailure 'not-a-file' 'A device is not a file.' }
+        if ([System.IO.Directory]::Exists($full)) { return Write-LocalAIFailure 'not-a-file' 'The path is a directory.' }
         if (-not [System.IO.File]::Exists($full)) {
-            if ($Path -match '[?\[]') { return Stop-LocalAI 'not-a-file' 'A wildcard pattern is not one file.' }
-            return Stop-LocalAI 'file-not-found' 'The file does not exist.'
+            if ($Path -match '[?\[]') { return Write-LocalAIFailure 'not-a-file' 'A wildcard pattern is not one file.' }
+            return Write-LocalAIFailure 'file-not-found' 'The file does not exist.'
         }
         $target = [System.IO.File]::ResolveLinkTarget($full, $true)
         if ($target) { $full = $target.FullName }
-        if ($full.Contains('*')) { return Stop-LocalAI 'not-a-file' 'The target cannot be granted alone.' }
+        if ($full.Contains('*')) { return Write-LocalAIFailure 'not-a-file' 'The target cannot be granted alone.' }
         return $full
     } catch {
-        return Stop-LocalAI 'file-not-found' 'The path could not be resolved.'
+        return Write-LocalAIFailure 'file-not-found' 'The path could not be resolved.'
     }
 }
 
 # No NODE_ variable reaches Node: NODE_OPTIONS can widen the permissions or
 # stop Node from starting, and others make it print or write.
-function New-NodeStart([string] $Node, [string[]] $Argument) {
+function Get-NodeStart([string] $Node, [string[]] $Argument) {
     $start = [System.Diagnostics.ProcessStartInfo]::new($Node)
     foreach ($value in $Argument) { $start.ArgumentList.Add($value) }
     foreach ($name in @($start.Environment.Keys) -like 'NODE_*') { $null = $start.Environment.Remove($name) }
@@ -53,7 +53,7 @@ function New-NodeStart([string] $Node, [string[]] $Argument) {
 
 # Newer Node also denies network access under the permission model.
 function Test-NodeNetworkFlag([string] $Node) {
-    $start = New-NodeStart $Node '-p', "process.allowedNodeEnvironmentFlags.has('--allow-net')"
+    $start = Get-NodeStart $Node '-p', "process.allowedNodeEnvironmentFlags.has('--allow-net')"
     $process = [System.Diagnostics.Process]::Start($start)
     try { return $process.StandardOutput.ReadToEnd().Trim() -eq 'true' }
     finally { $process.WaitForExit() }
@@ -74,12 +74,12 @@ function Invoke-LocalAI {
     )
     $piped = $MyInvocation.ExpectingInput
     $hasPath = $PSBoundParameters.ContainsKey('Path')
-    if ($args.Count) { return Stop-LocalAI 'invalid-arguments' 'An unknown parameter was given.' }
+    if ($args.Count) { return Write-LocalAIFailure 'invalid-arguments' 'An unknown parameter was given.' }
     if (-not $Task -or -not $Model -or -not $Device) {
-        return Stop-LocalAI 'invalid-arguments' '-Task, -Model and -Device are all required.'
+        return Write-LocalAIFailure 'invalid-arguments' '-Task, -Model and -Device are all required.'
     }
     if ($piped -eq $hasPath) {
-        return Stop-LocalAI 'invalid-arguments' 'Give the input through the pipeline or with -Path, not both.'
+        return Write-LocalAIFailure 'invalid-arguments' 'Give the input through the pipeline or with -Path, not both.'
     }
     $file = $null
     if ($hasPath) {
@@ -90,14 +90,14 @@ function Invoke-LocalAI {
 
     $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue |
         Where-Object Extension -NotIn '.cmd', '.bat' | Select-Object -First 1
-    if (-not $node) { return Stop-LocalAI 'runtime-error' 'Node.js was not found.' }
+    if (-not $node) { return Write-LocalAIFailure 'runtime-error' 'Node.js was not found.' }
 
     try {
         $arguments = @('--permission', '--no-warnings')
         if (Test-NodeNetworkFlag $node.Source) { $arguments += '--allow-net' }
-    } catch { return Stop-LocalAI 'runtime-error' 'The command could not be started.' }
-    $start = New-NodeStart $node.Source $arguments
-    foreach ($readable in @($script:Entry, $script:Client, $file) -ne $null) {
+    } catch { return Write-LocalAIFailure 'runtime-error' 'The command could not be started.' }
+    $start = Get-NodeStart $node.Source $arguments
+    foreach ($readable in @($script:Entry, $script:Client, $file).Where({ $_ })) {
         $start.ArgumentList.Add("--allow-fs-read=$readable")
     }
     $start.ArgumentList.Add($script:Entry)
@@ -117,7 +117,7 @@ function Invoke-LocalAI {
     $process = $null
     try {
         try { $process = [System.Diagnostics.Process]::Start($start) }
-        catch { return Stop-LocalAI 'runtime-error' 'The command could not be started.' }
+        catch { return Write-LocalAIFailure 'runtime-error' 'The command could not be started.' }
         $output = $process.StandardOutput.ReadToEndAsync()
         $errors = $process.StandardError.ReadToEndAsync()
         try {
@@ -137,7 +137,7 @@ function Invoke-LocalAI {
             # Ending the entry closes its connection to Ollama.
             $process.Kill($true)
             $process.WaitForExit()
-            Stop-LocalAI 'cancelled' 'The call was cancelled.'
+            Write-LocalAIFailure 'cancelled' 'The call was cancelled.'
         }
     }
 }
