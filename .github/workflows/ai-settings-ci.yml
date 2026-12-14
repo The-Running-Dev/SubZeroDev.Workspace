@@ -22,6 +22,7 @@ jobs:
         setup-llm/scripts/Set-AISettingsPermissions.ps1
         setup-llm/scripts/Install-AISettingsDependencies.ps1
         setup-llm/scripts/modules/LocalAI.psm1
+        setup-llm/scripts/workstation/install-local-ai-command.ps1
         setup-llm/ai-cluster/tests/ai-settings.Tests.ps1
       tests: |
         setup-llm/ai-cluster/tests/ai-settings.Tests.ps1
@@ -57,5 +58,5 @@ jobs:
         run: |
           Install-Module Pester -RequiredVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -RequiredVersion 5.5.0
-          $result = Invoke-Pester -Path setup-llm/ai-cluster/tests/ai-settings.Tests.ps1, setup-llm/tests/invoke-local-ai.Tests.ps1 -Output Detailed -PassThru
+          $result = Invoke-Pester -Path setup-llm/ai-cluster/tests/ai-settings.Tests.ps1, setup-llm/tests/invoke-local-ai.Tests.ps1, setup-llm/tests/install-local-ai-command.Tests.ps1 -Output Detailed -PassThru
           if ($result.FailedCount -gt 0) { exit 1 }
