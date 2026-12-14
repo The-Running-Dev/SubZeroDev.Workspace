@@ -28,3 +28,14 @@ narrows the MCP tool-plane rule for this tool only: it may call loopback Ollama,
 and it never holds a gateway, provider or cloud credential. It has no default
 model until the [model comparison](local-model-evaluation.md) recommends one.
 Not accepted yet.
+
+## Standalone local command (proposed)
+
+The [proposed contract](local-command.md) defines `Invoke-LocalAI`, an opt-in
+PowerShell command that sends standard input, or one named file, with a task
+to a loopback Ollama model and prints the labelled answer to stdout. It shares
+one inference client with the local model tool, so the budgets, failure
+categories and local-only rules exist once. It needs a model and a device on
+every run, writes no file, and sends output nowhere else. It has no approval
+step: an agent with a shell can run it, and that agent's own permission is the
+only gate. Not accepted yet.

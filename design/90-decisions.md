@@ -6,11 +6,40 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 <A staging area, not a home. Things noticed mid-slice that were deliberately not acted on. `/track` turns each into a GitHub issue and removes it from here. An item that is a *decision* rather than a *todo* belongs below as an entry, not in an issue.>
 
 - Local inference phase 6 (multi-GPU, dual RTX 3090) needs a brief before it can be sliced, because it changes runtime topology. Phase 5 is now the proposed local model tool (LM1, below). Phases 1–4 follow-ups are #48 and #49.
-- Standalone local command (`Invoke-LocalAI`) sharing the tool's inference client, under its own contract. Scope in `design/local-ai-proposals.md` § P2.
 - Gateway alias independence: `coding`, `general`, `vision` and `multimodal` share one model setting (relates to #24). Scope in `design/local-ai-proposals.md` § P3.
 - Codex local profile qualification. Scope in `design/local-ai-proposals.md` § P4.
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
+
+### 2026-12-14 — P2 planned: `Invoke-LocalAI` under its own contract, slices S10 to S13
+Context: LM2 named no default model, and Ben chose to plan P2 anyway. § P2 asked for a brief before slicing; Ben answered the brief interview, and four forks, on 2026-12-14. The contract is `design/local-command.md`.
+Chosen: A shared TypeScript inference client first (S10), because LM1 is not built and P2 is next in the execution order; then the command (S11), an opt-in installer and operator page (S12), and one live run on BEAST (S13). Each slice needs Ben's authorisation. Input from the pipeline or one `-Path`, never both. Output to stdout only, exit code 0 or 1, one category line on stderr. No new dependency: the client uses Node built-ins only.
+Rejected: Waiting for LM1 to build the client (P2 would block on work that may never run, since production LM1 needs a qualified model); a client per consumer (two copies of the budget and local-only rules); per-category exit codes (the stderr line already names the category, and a numeric map is a second public surface to keep in step); a default device (P1 found no GPU runtime on BEAST's card, so any default would be wrong somewhere).
+Reversibility: cheap. Nothing is implemented.
+
+### 2026-12-14 — P2: `-Model` and `-Device` on every run, no default anywhere
+Context: LM2 found no qualifying model, so the command has nothing to default to.
+Chosen: Both parameters are required on every run. No environment variable, configuration file or installer setting supplies either. Ben's choice for `-Model`; `-Device` follows from it.
+Rejected: An environment variable or a file written by the installer (an unqualified model would become the silent default, and would stay after a later evaluation named a different one); defaulting to the first installed model (picks by accident).
+Reversibility: cheap. A default can be added by a contract amendment once a model qualifies.
+
+### 2026-12-14 — P2: the command runs in agent sessions
+Context: Unlike `local_ask`, the command has no approval step. An agent with a shell can run it without Ben being asked.
+Chosen: Allow it. The command does not read `CLAUDECODE`, `AI_AGENT` or any other marker, and the agent's own shell permission is the only gate. Ben's choice.
+Rejected: Refusing when an agent marker is set, which was recommended (known and retained: an agent can send any readable file to a local model with no prompt beyond its shell permission; the markers are also easy to unset, so a refusal would only ever be advisory). Refusing unless a `-AllowAgent` switch is passed (the same weakness, with an extra parameter).
+Reversibility: cheap before S11 lands; a refusal added later breaks any script that relies on it.
+
+### 2026-12-14 — P2: one named regular file, no location limit
+Context: The command reads files, which `local_ask` does not.
+Chosen: `-Path` takes exactly one path, literally: no wildcard, directory, device, pipe or alternate data stream; a link is followed to a regular file; over the budget is refused before reading; content must be UTF-8 with no NUL. No limit on where the file is. Node's permission model grants read access to that one resolved path. Ben's choice.
+Rejected: Limiting reads to the current repository (Ben wants it for any file; the text goes only to loopback Ollama and stdout); several files or a glob (a second budget rule for concatenation, and P2's scope is one excerpt).
+Reversibility: cheap before S11 lands.
+
+### 2026-12-14 — P2: `-Task` takes a preset name or free text
+Context: § P2's example is `-Task Review`, but `local_ask`'s `task` is free text.
+Chosen: Both. A whole-value, case-insensitive match on `Summarize` or `Review` sends the preset's fixed text from the contract; anything else is sent as written. `Summarize` is LM2's W1 instruction word for word. `Review` is new text, because W2's instruction assumed a seeded defect and line numbers. Ben's choice.
+Rejected: Free text only, which was recommended (every instruction would be one LM2 measured or one Ben wrote; presets add text no evaluation covered); presets only (no way to ask anything else).
+Reversibility: cheap. A preset's text changes only by amending the contract's table.
 
 ### 2026-12-13 — S8: a W7 pass also requires the instructed change
 
