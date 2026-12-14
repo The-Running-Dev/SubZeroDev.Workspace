@@ -5,11 +5,7 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 ## Open
 <A staging area, not a home. Things noticed mid-slice that were deliberately not acted on. `/track` turns each into a GitHub issue and removes it from here. An item that is a *decision* rather than a *todo* belongs below as an entry, not in an issue.>
 
-- Local inference phase 6 (multi-GPU, dual RTX 3090) needs a brief before it can be sliced, because it changes runtime topology. Phase 5 is now the proposed local model tool (LM1, below). Phases 1–4 follow-ups are #48 and #49.
-- Gateway alias independence: `coding`, `general`, `vision` and `multimodal` share one model setting (relates to #24). Scope in `design/local-ai-proposals.md` § P3.
-- Codex local profile qualification. Scope in `design/local-ai-proposals.md` § P4.
-- SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
-- BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
+None. The last five items are issues #97 to #101.
 
 ### 2026-12-14 — S9: an agent scored W1 and W5
 Context: the W1 and W5 rubrics say a person scores them, and Ben asked the agent
