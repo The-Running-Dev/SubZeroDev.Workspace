@@ -11,6 +11,21 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-14 — S11: the module sets the console output encoding to UTF-8
+Context: PowerShell decodes a native command's output, such as `git diff`, with the console encoding before any function sees it. On Windows that is often an OEM code page, which garbles non-ASCII text that S11.4 requires to arrive intact.
+Chosen: Importing `LocalAI.psm1` sets `[Console]::OutputEncoding` to UTF-8 for the session. Ben chose this.
+Rejected: Leaving the shell alone and documenting the setting: `git diff | Invoke-LocalAI` would send garbled text without saying so.
+
+### 2026-12-14 — S11: the exit code is `$LASTEXITCODE`
+Context: The contract gives exit code 1 for a failure, and `Invoke-LocalAI` is a PowerShell function, not a process.
+Chosen: The function sets `$LASTEXITCODE` to 0 or 1 and writes its one failure line to the process's stderr. A `pwsh -Command` caller that needs a process exit code ends with `exit $LASTEXITCODE`.
+Rejected: An advanced function with `WriteError`, which also sets `$?`: its line takes PowerShell's error format, `$ErrorActionPreference` can turn it into an exception, and a mistyped parameter is refused by the binder in another format.
+
+### 2026-12-14 — S11: what Node is started with
+Context: Node 25 and later also deny network access under `--permission`, and `NODE_OPTIONS` can widen the permissions or stop Node from starting.
+Chosen: The function passes `--allow-net` when the installed Node has it, and removes every `NODE_*` variable from the environment of the Node processes it starts.
+Rejected: Passing `--allow-net` always, which Node 22 and 24 refuse to start with.
+
 ### 2026-12-14 — P2 planned: `Invoke-LocalAI` under its own contract, slices S10 to S13
 Context: LM2 named no default model, and Ben chose to plan P2 anyway. § P2 asked for a brief before slicing; Ben answered the brief interview, and four forks, on 2026-12-14. The contract is `design/local-command.md`.
 Chosen: A shared TypeScript inference client first (S10), because LM1 is not built and P2 is next in the execution order; then the command (S11), an opt-in installer and operator page (S12), and one live run on BEAST (S13). Each slice needs Ben's authorisation. Input from the pipeline or one `-Path`, never both. Output to stdout only, exit code 0 or 1, one category line on stderr. No new dependency: the client uses Node built-ins only.

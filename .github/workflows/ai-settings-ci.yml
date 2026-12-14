@@ -21,6 +21,7 @@ jobs:
         setup-llm/scripts/Manage-AISettings.ps1
         setup-llm/scripts/Set-AISettingsPermissions.ps1
         setup-llm/scripts/Install-AISettingsDependencies.ps1
+        setup-llm/scripts/modules/LocalAI.psm1
         setup-llm/ai-cluster/tests/ai-settings.Tests.ps1
       tests: |
         setup-llm/ai-cluster/tests/ai-settings.Tests.ps1
@@ -51,10 +52,10 @@ jobs:
         run: npm run typecheck --prefix setup-llm
       - name: Synthetic acceptance suite
         run: npm test --prefix setup-llm
-      - name: PowerShell entry point with pinned Node
+      - name: PowerShell entry points with pinned Node
         shell: pwsh
         run: |
           Install-Module Pester -RequiredVersion 5.5.0 -Scope CurrentUser -Force -SkipPublisherCheck
           Import-Module Pester -RequiredVersion 5.5.0
-          $result = Invoke-Pester -Path setup-llm/ai-cluster/tests/ai-settings.Tests.ps1 -PassThru
+          $result = Invoke-Pester -Path setup-llm/ai-cluster/tests/ai-settings.Tests.ps1, setup-llm/tests/invoke-local-ai.Tests.ps1 -Output Detailed -PassThru
           if ($result.FailedCount -gt 0) { exit 1 }

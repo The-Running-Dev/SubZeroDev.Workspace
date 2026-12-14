@@ -619,7 +619,7 @@ Out of scope: the command, the MCP server, live Ollama runs.
 
 ## S11 — `Invoke-LocalAI` command
 
-Status: todo
+Status: done
 Depends on: S10
 
 Contract: [local-command.md](local-command.md), *Parameters* to *Agents*.
