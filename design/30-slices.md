@@ -538,7 +538,7 @@ Out of scope: any model run, the S9 harness, LM1 code, and
 
 ## S9 — LM2 on the CPU
 
-Status: todo
+Status: done
 Depends on: S8
 
 Planned at Ben's request on 2026-12-13. Running it on BEAST needs Ben's

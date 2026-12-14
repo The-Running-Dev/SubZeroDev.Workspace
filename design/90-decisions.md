@@ -11,6 +11,16 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-14 — S9: an agent scored W1 and W5
+Context: the W1 and W5 rubrics say a person scores them, and Ben asked the agent
+to do it.
+Chosen: Claude scored the 90 distinct answers, without model names, against the
+unchanged rubrics. The evidence file says so. No candidate qualifies: 7, 7 and
+8 of 21 fixtures against a threshold of 15.
+Rejected: leaving them pending (W1 and W5 stay unjudged); recording the marks as
+a person's (false).
+Reversibility: cheap. A person can rescore the same sheet.
+
 ### 2026-12-14 — S13: the agent ran the installer on Ben's profile
 Context: S13 has Ben run the installer. The two commands given to him did not take effect on BEAST, and he asked the agent to run them.
 Chosen: the agent created a detached checkout of `main` and ran the installer there; the evidence file says so.
