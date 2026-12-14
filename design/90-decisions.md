@@ -11,6 +11,12 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-14 — S13: the agent ran the installer on Ben's profile
+Context: S13 has Ben run the installer. The two commands given to him did not take effect on BEAST, and he asked the agent to run them.
+Chosen: the agent created a detached checkout of `main` and ran the installer there; the evidence file says so.
+Rejected: waiting for Ben to run it (he asked otherwise); importing the module without the installer (S13 is the live run of the installed command).
+Reversibility: cheap
+
 ### 2026-12-14 — S12: the installer writes `$PROFILE`, and only adds
 
 Context: the contract says one import line in "the current user's PowerShell
