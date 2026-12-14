@@ -120,7 +120,10 @@ approval probe. Over stdio:
 
 Inputs: `task` (the instruction) and `excerpt` (the text to work on, supplied in
 full by the caller), with `additionalProperties: false`. Limits are under
-*Budget*. Output: one text block, headed by a label naming the model and the
+*Budget*. The request to Ollama is a system message, "Do the task using only the excerpt.
+Reply with the result only, with no preamble.", then one user message holding
+`task`, a blank line and `excerpt`. It sets no temperature, seed or `format`.
+Output: one text block, headed by a label naming the model and the
 first 12 characters of its digest, and a line saying the content is unverified
 output from a local model.
 

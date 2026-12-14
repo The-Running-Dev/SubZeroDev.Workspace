@@ -1053,3 +1053,37 @@ Rejected (left open, not decided):
 Reversibility: cheap.
 
 ---
+
+### 2026-12-13 — LM2 prompt text and which answers decide a fixture
+Context: S9 needs a request built as `local_ask` would build it, and no
+instruction text had been written. The method also gave each fixture 10 answers
+and did not say which of them decide a pass. Ben chose both before any run.
+Chosen: the short system instruction in local-model-tool.md, then `task`, a
+blank line and `excerpt` in one user message. A fixture passes on at least 3 of
+the 5 default-temperature answers. W6 validity is counted on the
+default-temperature answers sent with `format`.
+Rejected: no instruction (more prose around answers, which fails W6 checks);
+a majority of all 10 answers (temperature 0 is not how `local_ask` runs);
+every answer (stricter than the method asks).
+Reversibility: cheap before the first run, not after it
+
+### 2026-12-13 — W3 and W7 model code is screened before it runs
+Context: scoring W3 and W7 executes model-written code. Node's permission model
+blocks writes, child processes and workers, and leaves the network open.
+Chosen (Ben): screen each distinct answer first, and execute only those that use
+no network, dynamic import or other way out of the fixture's directory. An
+answer that fails screening is reported and not executed.
+Rejected: leave W3 and W7 unscored (6 of 21 fixtures, so no default could be
+named); run everything as is (unreviewed network access); a firewall rule (a
+setup change, out of S9's scope).
+Reversibility: cheap.
+
+### 2026-12-14 — LM2 names no CPU default
+Context: S9 measured `qwen3.5:9b`, `gemma4:12b` and `gemma4:e4b` on the CPU
+([evidence](evidence/2026-12-13-lm2-cpu.md)). Each misses the 70 % correctness
+threshold even if every fixture still waiting for a person's score passes.
+Chosen: no candidate qualifies. No default model, *C*, *R*, *T* or deadline is
+named, and production LM1 stays gated. `qwen2.5-coder:14b` is not measured.
+Rejected: deciding W6 on the `format` answers (changes the rule after the run);
+waiting for the person scores (they cannot change this result).
+Reversibility: cheap.
