@@ -200,6 +200,8 @@ pwsh -File setup-llm/scripts/doctor-ai-cluster.ps1
 pwsh -File setup-llm/scripts/doctor-ai-cluster.ps1 -RunContracts
 ```
 
+`setup-ai-cluster.ps1 -Ollama` runs the whole Ollama path, including model downloads, end to end.
+
 Operator guidance page:
 
 - `setup-llm/docs/getting-started/ai-cluster-operations.md`

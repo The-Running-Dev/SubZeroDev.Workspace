@@ -31,3 +31,41 @@ Describe 'LiteLLM route contract skeleton' {
         $composeText | Should -Not -Match 'gemma4:[^\s}]*cloud'
     }
 }
+
+Describe 'Ollama route profile' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../scripts/OllamaSetup.ps1')
+        $exampleLines = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../.env.example')
+    }
+
+    It 'sends every alias backend to Ollama, so no other runtime is needed' {
+        $routes = Get-OllamaProfile -ExampleLines $exampleLines
+
+        foreach ($route in 'CODING', 'FAST', 'EMBEDDINGS') {
+            $routes["LOCAL_${route}_BASE_URL"] | Should -Be 'http://host.docker.internal:11434/v1'
+        }
+        $routes['LOCAL_CODING_MODEL'] | Should -Be 'openai/gemma4:12b'
+        $routes['LOCAL_FAST_MODEL'] | Should -Be 'openai/gemma4:e4b'
+        $routes['LOCAL_EMBEDDINGS_MODEL'] | Should -Be 'openai/embeddinggemma'
+    }
+
+    It 'refuses a route that names a cloud tag' {
+        $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:31b-cloud'
+
+        { Get-OllamaRouteModels -Lines $lines } | Should -Throw '*cloud tag*'
+    }
+
+    It 'checks gateway health without calling every backend model' {
+        $composeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../compose.yaml') -Raw
+
+        $composeText | Should -Match '127\.0\.0\.1:4000/health/liveliness'
+    }
+}
+
+Describe 'Open WebUI healthcheck' {
+    It 'uses a tool the image ships' {
+        $composeText = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../compose.yaml') -Raw
+
+        $composeText | Should -Not -Match '"wget"'
+    }
+}

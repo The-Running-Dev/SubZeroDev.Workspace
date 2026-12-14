@@ -68,7 +68,13 @@ The preview command shows prerequisite actions without installing them. The seco
 
 ## Local AI Cluster (Opt-in)
 
-The Local AI Compute Cluster is not part of default workstation setup and does not auto-download model artifacts.
+The Local AI Compute Cluster is not part of default workstation setup, and nothing downloads model artifacts unless you ask.
+
+Set up the whole local stack with Ollama (Windows or macOS, Docker running; downloads many gigabytes):
+
+```powershell
+./setup-llm/scripts/setup-ai-cluster.ps1 -Ollama
+```
 
 Initialize local templates and run baseline validation:
 

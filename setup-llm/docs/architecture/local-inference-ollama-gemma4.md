@@ -20,7 +20,7 @@ The gateway already provides the things a provider interface needs:
 - redacted diagnostics
 - deterministic contract tests
 
-Ollama is added by changing which model id an alias sends, not by adding a client path. The reasoning and the rejected alternatives are in `design/90-decisions.md` (2026-10-08 entry).
+Ollama is added by changing which model id an alias sends, not by adding a client path. The reasoning and the rejected alternatives are in `design/90-decisions.md` (2026-10-08 entry, and the 2026-12-10 entry for automated install and downloads).
 
 ## Switching a route to Ollama
 
@@ -29,7 +29,9 @@ Every local route reads its model id from the environment (`LOCAL_*_MODEL`) as w
 - `coding`, `general`, `vision` and `multimodal` go to `gemma4:12b`
 - `fast` goes to `gemma4:e4b`
 
-`embeddings` stays on its own backend; Gemma 4 is not an embeddings model.
+- `embeddings` goes to `embeddinggemma`; Gemma 4 is not an embeddings model
+
+`setup-ai-cluster.ps1 -Ollama` applies the block for you, without overwriting values you set. See [AI Cluster Operations](../getting-started/ai-cluster-operations.md).
 
 Ollama's OpenAI-compatible endpoint routes on the model id. llama-server ignores it. That is why the id moved into the environment rather than into a second set of routes.
 
@@ -37,10 +39,13 @@ Never set a route to an Ollama cloud tag (`:cloud`, `-cloud`). Those run off thi
 
 ## Phase 1: prove it runs locally
 
-Install Ollama and pull the model yourself; nothing in this repository downloads models:
+`setup-ai-cluster.ps1 -Ollama` installs Ollama, pulls the models and runs the check below. To do it by hand:
 
 ```powershell
 winget install Ollama.Ollama
+```
+
+```powershell
 ollama pull gemma4:12b
 ```
 
