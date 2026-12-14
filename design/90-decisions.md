@@ -1077,3 +1077,13 @@ Rejected: leave W3 and W7 unscored (6 of 21 fixtures, so no default could be
 named); run everything as is (unreviewed network access); a firewall rule (a
 setup change, out of S9's scope).
 Reversibility: cheap.
+
+### 2026-12-14 — LM2 names no CPU default
+Context: S9 measured `qwen3.5:9b`, `gemma4:12b` and `gemma4:e4b` on the CPU
+([evidence](evidence/2026-12-13-lm2-cpu.md)). Each misses the 70 % correctness
+threshold even if every fixture still waiting for a person's score passes.
+Chosen: no candidate qualifies. No default model, *C*, *R*, *T* or deadline is
+named, and production LM1 stays gated. `qwen2.5-coder:14b` is not measured.
+Rejected: deciding W6 on the `format` answers (changes the rule after the run);
+waiting for the person scores (they cannot change this result).
+Reversibility: cheap.

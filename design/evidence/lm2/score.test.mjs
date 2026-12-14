@@ -16,7 +16,10 @@ test('a failed request never passes, and unscored work stays pending', () => {
   assert.equal(judge(record({ outcome: 'runtime-failure' }), { person: {} }), false);
   assert.equal(judge(record({ fixture: 'w5-plugins-confine' }), { person: {} }), null);
   assert.equal(judge(record({ fixture: 'w5-plugins-confine' }), { person: { [answerKey('w5-plugins-confine', 'x')]: true } }), true);
-  assert.equal(judge(record({ fixture: 'w7-plugins-retryafter' }), { person: {} }), null);
+  const code = record({ fixture: 'w7-plugins-retryafter' });
+  const checker = () => ({ pass: true });
+  assert.equal(judge(code, { person: {}, checker }), null);
+  assert.equal(judge(code, { person: {}, checker, screened: [answerKey(code.fixture, code.content)] }), true);
 });
 
 test('temperature 0 and format answers do not decide a fixture, and reliability counts every request', () => {

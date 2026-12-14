@@ -1,7 +1,8 @@
 // Scores the S9 run records and prints the two LM2 tables, kept separate.
-//   node design/evidence/lm2/score.mjs [--run-code] [--person scores.json] [--sheet dir] <run.jsonl>...
-// --run-code executes model-written tests and code (W3, W7). Without it, and
-// for W1/W5 answers with no person score, a fixture is reported as pending.
+//   node design/evidence/lm2/score.mjs [--screened keys.json] [--person scores.json] [--sheet dir] <run.jsonl>...
+// Model-written tests and code (W3, W7) run only for the answer keys listed in
+// --screened. Any other W3/W7 answer, and a W1/W5 answer with no person score,
+// leaves its fixture pending.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -18,11 +19,11 @@ const median = (xs) => {
 const percent = (part, whole) => whole ? `${part}/${whole} (${(100 * part / whole).toFixed(1)}%)` : '-';
 
 // true, false or null (pending).
-export function judge(record, { runCode, person, checker = score }) {
+export function judge(record, { screened = [], person, checker = score }) {
   if (record.outcome !== 'success') return false;
   const { workload } = loadFixture(record.fixture);
   if (workload === 'W1' || workload === 'W5') return person[answerKey(record.fixture, record.content)] ?? null;
-  if ((workload === 'W3' || workload === 'W7') && !runCode) return null;
+  if ((workload === 'W3' || workload === 'W7') && !screened.includes(answerKey(record.fixture, record.content))) return null;
   return checker(record.fixture, record.content).pass;
 }
 
@@ -134,9 +135,9 @@ export function sheet(records, dir) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const { values: a, positionals } = parseArgs({ allowPositionals: true,
-    options: { 'run-code': { type: 'boolean' }, person: { type: 'string' }, sheet: { type: 'string' } } });
+    options: { screened: { type: 'string' }, person: { type: 'string' }, sheet: { type: 'string' } } });
   const records = positionals.flatMap((file) => readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
   const person = a.person ? JSON.parse(readFileSync(a.person, 'utf8')) : {};
-  console.log(report(summarise(records, { runCode: a['run-code'], person })));
+  console.log(report(summarise(records, { screened: a.screened ? JSON.parse(readFileSync(a.screened, 'utf8')) : [], person })));
   if (a.sheet) console.error(`${sheet(records, a.sheet)} answers on the scoring sheet`);
 }
