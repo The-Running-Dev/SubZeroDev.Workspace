@@ -54,6 +54,22 @@ Describe 'S12.1 opt-in installer' {
         $output | Should -Match 'from elsewhere'
     }
 
+    It 'is not confused by another module with a similar name' {
+        $target = Join-Path $TestDrive 'similar.ps1'
+        Set-Content $target -Value "Import-Module 'MyLocalAI.psm1'"
+        $null = Install $target
+        @(Get-Content $target).Count | Should -Be 2
+    }
+
+    It 'fails, and claims nothing, when the profile cannot be written' {
+        $file = Join-Path $TestDrive 'a-file'
+        Set-Content $file -Value 'x'
+        $failed = $false
+        try { $null = Install (Join-Path $file 'profile.ps1') } catch { $failed = $true }
+        $failed | Should -Be $true
+        Get-Content $file -Raw | Should -Match '^x\r?\n$'
+    }
+
     It 'changes nothing under -WhatIf' {
         $target = Join-Path $TestDrive 'whatif/profile.ps1'
         $null = Install $target -WhatIf

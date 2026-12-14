@@ -11,6 +11,10 @@ prompt can end up, and changes none of them.
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
+# A profile that cannot be read or written must stop the script, not be reported
+# as done. The module's own preference does not reach this scope.
+$ErrorActionPreference = 'Stop'
+
 Import-Module (Join-Path $PSScriptRoot '../modules/Setup.psm1') -Force
 
 Write-Step 'Installing the Invoke-LocalAI command'
@@ -30,7 +34,7 @@ foreach ($name in 'OLLAMA_NO_CLOUD', 'OLLAMA_DEBUG', 'OLLAMA_DEBUG_LOG_REQUESTS'
         $value = [Environment]::GetEnvironmentVariable($name, $scope)
         if ($value) { "$value ($scope)" }
     }
-    Write-Host "${name}: $(if ($found) { $found -join ', ' } else { 'not set' })"
+    Write-Output "${name}: $(if ($found) { $found -join ', ' } else { 'not set' })"
 }
 $settings = Join-Path $HOME '.ollama/server.json'
 $disabled = 'not set'
@@ -40,7 +44,8 @@ if (Test-Path -LiteralPath $settings) {
         if ($null -ne $value) { $disabled = "$value" }
     } catch { $disabled = 'unreadable' }
 }
-Write-Host "disable_ollama_cloud in ${settings}: $disabled"
+Write-Output "disable_ollama_cloud in ${settings}: $disabled"
+Write-Output 'These are what this session sees; an Ollama service can run with others.'
 
 $module = (Resolve-Path (Join-Path $PSScriptRoot '../modules/LocalAI.psm1')).Path
 $line = "Import-Module '$([System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($module))'"
@@ -51,7 +56,7 @@ if ($lines -contains $line) {
     Write-Success "The profile already imports the module: $PROFILE"
     return
 }
-$other = @($lines -match '^\s*Import-Module\b.*LocalAI\.psm1')
+$other = @($lines -match '^\s*Import-Module\b.*(?<![\w.-])LocalAI\.psm1')
 if ($other) {
     Write-WarningMessage "The profile imports the module from elsewhere; leaving it unchanged: $($other[0])"
     return

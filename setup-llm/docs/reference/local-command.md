@@ -26,7 +26,9 @@ installed. From the repository root:
 The installer adds one `Import-Module` line to your PowerShell profile, pulls
 nothing and stores no model or device. It reports `OLLAMA_NO_CLOUD`,
 `disable_ollama_cloud`, `OLLAMA_DEBUG` and `OLLAMA_DEBUG_LOG_REQUESTS` without
-changing them. Either debug setting can put your text in Ollama's log.
+changing them. It sees only your own session and `~/.ollama/server.json`, so an
+Ollama service running as another user can have other settings. Either debug
+setting can put your text in Ollama's log.
 `-WhatIf` shows the change without making it. The profile line points at this
 checkout, so keep it where it is. No default setup script runs the installer.
 
@@ -46,7 +48,7 @@ Invoke-LocalAI -Task Summarize -Path ./change.diff -Model <model> -Device CPU
 | `-Model` | Required. A model installed locally. Cloud names are refused. |
 | `-Device` | Required. `GPU` or `CPU`. |
 | `-Path` | One UTF-8 text file. Give this or pipeline input, not both. |
-| `-OllamaUrl` | A loopback address, by default `http://127.0.0.1:11434`. |
+| `-OllamaUrl` | `http://127.0.0.1:<port>` or `http://[::1]:<port>`, by default port 11434. `localhost` is refused. |
 | `-ContextSize`, `-OutputReserve`, `-TimeoutSeconds` | Context tokens, the part kept for the answer, and the deadline. |
 
 Input that does not fit the context budget is refused whole, never cut.
