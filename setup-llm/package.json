@@ -5,7 +5,7 @@
   "engines": { "node": ">=22.18.0" },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test ai-cluster/tests/ai-settings.test.ts"
+    "test": "node --test ai-cluster/tests/ai-settings.test.ts tests/local-inference.test.ts"
   },
   "dependencies": {
     "@ltd/j-toml": "1.38.0",

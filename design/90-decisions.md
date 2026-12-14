@@ -1116,3 +1116,23 @@ named, and production LM1 stays gated. `qwen2.5-coder:14b` is not measured.
 Rejected: deciding W6 on the `format` answers (changes the rule after the run);
 waiting for the person scores (they cannot change this result).
 Reversibility: cheap.
+
+### 2026-12-14 — S10: a refused URL or cloud model name is `invalid-arguments`
+Context: local_ask's Local only rules refuse a non-loopback URL and a cloud
+model name "at start-up", which names no failure category, and the shared
+client of S10 receives both as arguments of a call.
+Chosen: `invalid-arguments`, with no request sent.
+Rejected: `model-not-local` for a cloud name, which the Failures table counts
+as one request, the model list; a thrown error, which every caller would have
+to turn into a category.
+Reversibility: cheap.
+
+### 2026-12-14 — S10: the proxy control is skipped where Node cannot proxy
+Context: LM1.2's proxy test runs on every Node version CI uses. Node 22.18 has
+no environment proxy support, so `--use-env-proxy` stops it at start-up and the
+control cannot be proxied.
+Chosen: the check that no request reaches the proxy runs on every version; the
+`--use-env-proxy` case and the control run only where Node knows that flag.
+Rejected: requiring the control everywhere, which fails on 22.18; raising the
+minimum Node version for a test.
+Reversibility: cheap.

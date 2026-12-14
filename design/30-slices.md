@@ -580,7 +580,7 @@ settings, and changes to fixtures, rubrics or thresholds after the first run.
 
 ## S10 — Shared local inference client
 
-Status: todo
+Status: done
 Depends on: S9
 
 Planned at Ben's request on 2026-12-14, for P2. Contract:
