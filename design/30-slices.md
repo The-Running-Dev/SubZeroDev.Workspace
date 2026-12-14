@@ -660,7 +660,7 @@ scope: the installer, live runs, agent detection.
 
 ## S12 — Opt-in installer and documentation
 
-Status: todo
+Status: done
 Depends on: S11
 
 Contract: [local-command.md](local-command.md), *Installer*.

@@ -11,6 +11,19 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 - SkyNetHR local runtime integration (sessions, permissions, runtime selection, escalation). Scope in `design/local-ai-proposals.md` § P5.
 - BSTYLE→BEAST access through the authenticated gateway. Scope in `design/local-ai-proposals.md` § P6.
 
+### 2026-12-14 — S12: the installer writes `$PROFILE`, and only adds
+
+Context: the contract says one import line in "the current user's PowerShell
+profile", and PowerShell has several. The installer can also find a line for
+another checkout, or a machine without Node or Ollama.
+Chosen: `$PROFILE` (current user, current host). An import of `LocalAI.psm1`
+from another path is left alone with a warning. A missing `node` or `ollama`
+is a warning, and the line is still added.
+Rejected: the all-hosts profile (every host would get the module's console
+encoding change); replacing the other line (the installer only adds); failing on
+a missing tool (the line is harmless without it).
+Reversibility: cheap
+
 ### 2026-12-14 — S11: the module sets the console output encoding to UTF-8
 Context: PowerShell decodes a native command's output, such as `git diff`, with the console encoding before any function sees it. On Windows that is often an OEM code page, which garbles non-ASCII text that S11.4 requires to arrive intact.
 Chosen: Importing `LocalAI.psm1` sets `[Console]::OutputEncoding` to UTF-8 for the session. Ben chose this.
