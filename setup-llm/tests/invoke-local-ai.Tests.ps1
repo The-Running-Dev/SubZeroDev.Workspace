@@ -248,3 +248,31 @@ Describe 'S11.7 cancellation' {
         }
     }
 }
+
+Describe 'S11.7 cancellation before Node answers' {
+    It 'reports a stop that arrives while the command is still starting' {
+        $shell = [powershell]::Create()
+        $errors = [System.IO.StringWriter]::new()
+        $previous = [Console]::Error
+        $starting = [System.Threading.ManualResetEventSlim]::new()
+        try {
+            $null = $shell.AddScript({
+                    param($Module, $Starting)
+                    Import-Module $Module
+                    & (Get-Module LocalAI) { function script:Get-NodeFact { $global:Starting.Set(); Start-Sleep 30 } }
+                    $global:LASTEXITCODE = 0
+                    $global:Starting = $Starting
+                    'x' | Invoke-LocalAI -Task Say -Model fake:1b -Device CPU
+                }).AddArgument((Join-Path $PSScriptRoot '../scripts/modules/LocalAI.psm1')).AddArgument($starting)
+            [Console]::SetError($errors)
+            $null = $shell.BeginInvoke()
+            $starting.Wait(30000) | Should -Be $true
+            $shell.Stop()
+            $errors.ToString().TrimEnd() | Should -Match '^Invoke-LocalAI: cancelled: [^\n]*$'
+            $shell.Runspace.SessionStateProxy.GetVariable('LASTEXITCODE') | Should -Be 1
+        } finally {
+            [Console]::SetError($previous)
+            $shell.Dispose()
+        }
+    }
+}
