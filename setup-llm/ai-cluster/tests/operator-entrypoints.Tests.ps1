@@ -38,7 +38,7 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
             $bin = Join-Path $root 'bin'
             New-Item -ItemType Directory -Path $bin, (Join-Path $root 'scripts'), (Join-Path $root 'ai-cluster/scripts'), (Join-Path $root 'ai-cluster/config') | Out-Null
             Copy-Item (Join-Path $script:sourceRoot 'scripts/setup-ai-cluster.ps1') (Join-Path $root 'scripts')
-            foreach ($file in 'compose.yaml', '.env.example', 'config/local-inference.example.json', 'scripts/OllamaProbe.ps1', 'scripts/OllamaSetup.ps1', 'scripts/ComposeEnv.ps1') {
+            foreach ($file in 'compose.yaml', '.env.example', 'config/local-inference.example.json', 'scripts/OllamaProbe.ps1', 'scripts/OllamaSetup.ps1', 'scripts/ComposeEnv.ps1', 'scripts/OpenWebUiPosture.ps1') {
                 Copy-Item (Join-Path $script:sourceRoot "ai-cluster/$file") (Join-Path $root "ai-cluster/$file")
             }
 
@@ -122,7 +122,7 @@ exit 0
 
         # The doctor over the same shims, with its slow child checks stubbed.
         function Invoke-Doctor {
-            param([string[]]$EnvLines, [string]$OllamaHost)
+            param([string[]]$EnvLines, [string]$OllamaHost = '127.0.0.1', [string]$Check = 'image-routes')
 
             $sandbox = New-SetupSandbox
             Copy-Item (Join-Path $script:sourceRoot 'scripts/doctor-ai-cluster.ps1') (Join-Path $sandbox.Root 'scripts') -Force
@@ -138,7 +138,7 @@ exit 0
                 $env:OLLAMA_HOST = $OllamaHost
                 $summary = & pwsh -NoProfile -NonInteractive -File (Join-Path $sandbox.Root 'scripts/doctor-ai-cluster.ps1') -AsJson |
                     Out-String | ConvertFrom-Json
-                return @($summary.checks | Where-Object { $_.name -eq 'image-routes' })
+                return @($summary.checks | Where-Object { $_.name -eq $Check })
             }
             finally {
                 $env:PATH = $originalPath
@@ -164,6 +164,15 @@ exit 0
                 Remove-Job $server -Force
             }
         }
+    }
+
+    It 'doctor reports Open WebUI posture from .env, and skips the live check when nothing runs' {
+        $envLines = 'WEBUI_SECRET_KEY=a1b2c3d4', 'WEBUI_AUTH=false'
+
+        (Invoke-Doctor -EnvLines $envLines -Check 'open-webui-auth').status | Should -Be 'warning'
+        (Invoke-Doctor -EnvLines ($envLines -replace 'false', 'true') -Check 'open-webui-auth').status | Should -Be 'ok'
+        # The docker shim prints no container, as when the ui profile is off.
+        (Invoke-Doctor -EnvLines $envLines -Check 'open-webui-live').status | Should -Be 'skipped'
     }
 
     It 'doctor still checks image input when OLLAMA_HOST has no port' {

@@ -157,6 +157,7 @@ Remove-Item setup-llm/ai-cluster/logs -Recurse -Force -ErrorAction SilentlyConti
 - Default profile avoids silent fallback to billable providers.
 - Open WebUI runs with auth enabled, strict cookies, a required secret key, and persistent config disabled by default.
 - The downgrade path for local-only experimentation is to set `WEBUI_AUTH=false` and restart the service; keep the port bound to `127.0.0.1` either way.
+- The doctor checks that posture without changing anything: `open-webui-auth` and `open-webui-secret-key` read `.env` (warning when sign-in is off or the key is missing or a placeholder), `open-webui-compose-port` reads `compose.yaml` (error when the port is published on anything but loopback), and `open-webui-live-port`, `open-webui-live-auth` and `open-webui-live-health` read the running container (port is an error, sign-in off is a warning, unhealthy is an error). With the `ui` profile off or Docker unreachable, the live check is skipped.
 
 ## Follow-up Backlog Seeds
 
