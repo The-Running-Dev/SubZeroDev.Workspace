@@ -8,11 +8,13 @@ Set-StrictMode -Version Latest
 $script:ClusterKeyPattern = '^(LITELLM|LOCAL|WEBUI|GATEWAY)_'
 
 function Get-ComposeEnvMap {
-    # FileOnly leaves the process environment's cluster settings out, for callers that
+    # NamedOnly returns only the settings the file names, for output that gets shared.
+    # FileOnly also stops the process environment overriding them, for callers that
     # are about to edit the file and must judge what the file itself says.
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines,
-        [switch]$FileOnly
+        [switch]$FileOnly,
+        [switch]$NamedOnly
     )
 
     $named = @(foreach ($line in $Lines) {
@@ -24,8 +26,9 @@ function Get-ComposeEnvMap {
         [System.IO.File]::WriteAllLines($path, $Lines)
         if ($FileOnly) {
             # Not Remove-Item Env: - that does nothing under -WhatIf.
+            # Only the names the file sets: its ${...} references still need the rest.
             foreach ($name in @([System.Environment]::GetEnvironmentVariables().Keys)) {
-                if ($name -match $script:ClusterKeyPattern) {
+                if ($name -in $named) {
                     $hidden[$name] = [System.Environment]::GetEnvironmentVariable($name)
                     # NullString: a plain $null arrives as '', which .NET 9 keeps as a set, empty value.
                     [System.Environment]::SetEnvironmentVariable($name, [NullString]::Value)
@@ -50,7 +53,7 @@ function Get-ComposeEnvMap {
     foreach ($line in $output) {
         if ($line -isnot [string]) { continue }
         $name, $value = $line -split '=', 2
-        if ($null -ne $value -and ($name -in $named -or $name -match $script:ClusterKeyPattern)) { $map[$name] = $value }
+        if ($null -ne $value -and ($name -in $named -or (-not ($FileOnly -or $NamedOnly) -and $name -match $script:ClusterKeyPattern))) { $map[$name] = $value }
     }
     return $map
 }

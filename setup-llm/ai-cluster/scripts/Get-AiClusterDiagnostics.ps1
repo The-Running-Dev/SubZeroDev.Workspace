@@ -162,7 +162,7 @@ if (Test-Path -LiteralPath $EnvFile -PathType Leaf) {
         $envError = 'Docker CLI not found, so .env was not read.'
     }
     else {
-        try { $envMap = Get-ComposeEnvMap -Lines @(Get-Content -LiteralPath $EnvFile) }
+        try { $envMap = Get-ComposeEnvMap -Lines @(Get-Content -LiteralPath $EnvFile) -NamedOnly }
         catch { $envError = $_.Exception.Message }
     }
 }

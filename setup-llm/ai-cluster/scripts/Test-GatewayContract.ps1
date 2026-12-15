@@ -113,7 +113,7 @@ $baseComposeArgs = @(
 Push-Location $composeDir
 try {
     try {
-        & docker @($baseComposeArgs + @('--profile', '*', 'down', '--volumes', '--remove-orphans')) *> $null
+        & docker @($baseComposeArgs + @('--profile=*', 'down', '--volumes', '--remove-orphans')) *> $null
     }
     catch {
         Write-Warning "Pre-cleanup before gateway contract run returned a non-fatal error: $_"
@@ -244,7 +244,7 @@ try {
 }
 finally {
     try {
-        Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('--profile', '*', 'down', '--volumes', '--remove-orphans'))
+        Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('--profile=*', 'down', '--volumes', '--remove-orphans'))
     }
     catch {
         Write-Warning "docker compose down failed: $_"

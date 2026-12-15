@@ -16,6 +16,14 @@ function Get-EnvLineMap {
     return $map
 }
 
+function Test-EnvReference {
+    # Whether the line that sets Key takes its value from a variable.
+    param([string[]]$Lines, [Parameter(Mandatory)][string]$Key)
+
+    $line = @($Lines -match "^\s*(?:export\s+)?$Key\s*[=:]") | Select-Object -Last 1
+    return ($line -replace '\s#.*$') -match '\$\{?[A-Za-z_]'
+}
+
 function Set-EnvLine {
     param([string[]]$Lines, [Parameter(Mandatory)][string]$Key, [Parameter(Mandatory)][string]$Value)
 
@@ -50,7 +58,8 @@ function Get-OllamaProfile {
 function Update-ClusterEnv {
     # Fills placeholder secrets and applies the Ollama profile. A value the operator
     # set themselves is kept and reported; only placeholders and shipped defaults change.
-    # Current holds the values of those lines as Compose reads them.
+    # Current holds the values of those lines as Compose reads them. A line that refers
+    # to a variable is the operator's, even when it reads as empty in this shell.
     param(
         [string[]]$Lines,
         [string[]]$ExampleLines,
@@ -63,6 +72,7 @@ function Update-ClusterEnv {
     $kept = [System.Collections.Generic.List[string]]::new()
 
     foreach ($key in 'LITELLM_MASTER_KEY', 'LOCAL_INFERENCE_API_KEY', 'WEBUI_SECRET_KEY') {
+        if (Test-EnvReference -Lines $Lines -Key $key) { continue }
         $value = $Current[$key]
         if ([string]::IsNullOrWhiteSpace($value) -or $value -match $script:PlaceholderPattern) {
             $secret = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
@@ -77,7 +87,10 @@ function Update-ClusterEnv {
     foreach ($key in $routes.Keys) {
         $value = $Current[$key]
         if ($value -eq $routes[$key]) { continue }
-        if ([string]::IsNullOrWhiteSpace($value) -or $value -eq $defaults[$key]) {
+        if (Test-EnvReference -Lines $Lines -Key $key) {
+            $kept.Add("$key=$value")
+        }
+        elseif ([string]::IsNullOrWhiteSpace($value) -or $value -eq $defaults[$key]) {
             $result = @(Set-EnvLine -Lines $result -Key $key -Value $routes[$key])
             $changed.Add($key)
         }
