@@ -39,3 +39,15 @@ categories and local-only rules exist once. It needs a model and a device on
 every run, writes no file, and sends output nowhere else. It has no approval
 step: an agent with a shell can run it, and that agent's own permission is the
 only gate. Not accepted yet.
+
+## Gateway LAN access (designed)
+
+The [designed contract](gateway-lan-access.md#contract) defines an opt-in LAN
+layer that lets BSTYLE and its Open WebUI session use BEAST's six local aliases
+through the gateway, each client with its own non-expiring key issued and
+revoked by Ben on BEAST. The master key never leaves BEAST and Open WebUI stops
+using it while the layer is on. A Postgres container is added by the layer only,
+and a default install keeps no database. The firewall rule admits BSTYLE's
+address on the Private profile only, and Ollama stays on loopback. Enabling is a
+plan by default and applies only with an explicit flag. Not red-teamed, not
+sliced, and no change to BEAST is approved.

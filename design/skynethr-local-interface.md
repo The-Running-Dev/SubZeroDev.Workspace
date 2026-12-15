@@ -22,7 +22,7 @@ SkyNetHR repository.**
   (4000 unless changed). Only a process on BEAST can reach it, and the only
   key that exists is the gateway's master key. A session on another machine
   has no way in until [gateway-lan-access.md](gateway-lan-access.md) (#101) is
-  designed, approved and built; that brief is not yet designed.
+  approved and built; it is designed but neither approved nor built.
 - **Failures.** An unavailable backend, a timeout and an auth or config error
   each return an explicit error with a stable shape, and the gateway never
   reroutes to another model. Any fallback that is turned on must emit
