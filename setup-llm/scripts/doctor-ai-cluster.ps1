@@ -48,6 +48,7 @@ $testAutonomousOrchestration = Join-Path $repoRoot 'scripts/Test-AutonomousOrche
 $testHardwareSmoke = Join-Path $clusterRoot 'scripts/Test-HardwareSmoke.ps1'
 
 $checks = @()
+$dockerReachable = $false
 
 if (-not (Test-Path -LiteralPath $composeFile -PathType Leaf)) {
     Add-Check -Name 'compose-file' -Status 'error' -Message "Missing compose file: $composeFile"
@@ -68,6 +69,7 @@ else {
     }
     else {
         Add-Check -Name 'docker-engine' -Status 'ok' -Message 'Docker engine reachable'
+        $dockerReachable = $true
     }
 }
 
@@ -101,6 +103,24 @@ if ($null -ne $envMap) {
     }
     else {
         Add-Check -Name 'runtime-env-backend-key' -Status 'ok' -Message 'LOCAL_INFERENCE_API_KEY looks configured'
+    }
+}
+
+# Open WebUI posture: .env and compose.yaml, then the running container. Read-only.
+. (Join-Path $clusterRoot 'scripts/OpenWebUiPosture.ps1')
+$composeText = if (Test-Path -LiteralPath $composeFile -PathType Leaf) { Get-Content -LiteralPath $composeFile -Raw } else { $null }
+foreach ($finding in @(Get-OpenWebUiConfigFinding -EnvMap $envMap -ComposeText $composeText)) {
+    Add-Check -Name $finding.name -Status $finding.status -Message $finding.message
+}
+
+if (-not $dockerReachable) {
+    Add-Check -Name 'open-webui-live' -Status 'skipped' -Message 'Docker engine not reachable, so the running Open WebUI was not checked.'
+}
+else {
+    try { $liveFindings = @(Get-OpenWebUiLiveFinding -Container (Get-OpenWebUiContainer)) }
+    catch { $liveFindings = @([ordered]@{ name = 'open-webui-live'; status = 'warning'; message = "Could not read the Open WebUI container: $($_.Exception.Message)" }) }
+    foreach ($finding in $liveFindings) {
+        Add-Check -Name $finding.name -Status $finding.status -Message $finding.message
     }
 }
 
