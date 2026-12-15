@@ -83,7 +83,10 @@ $envLines = @(
     "GATEWAY_BIND_PORT=$GatewayPort"
     'LOCAL_CODING_BASE_URL=http://coding-backend:8081/v1'
     'LOCAL_EMBEDDINGS_BASE_URL=http://embeddings-backend:8082/v1'
-    'LOCAL_FAST_BASE_URL=http://coding-backend:8081/v1'
+    'LOCAL_GENERAL_BASE_URL=http://general-backend:8081/v1'
+    'LOCAL_VISION_BASE_URL=http://vision-backend:8081/v1'
+    'LOCAL_MULTIMODAL_BASE_URL=http://multimodal-backend:8081/v1'
+    'LOCAL_FAST_BASE_URL=http://fast-backend:8081/v1'
     'LOCAL_FAST_MODEL=openai/gemma4:e4b'
     'LOCAL_CODING_MODEL=openai/contract-coding'
     'LOCAL_GENERAL_MODEL=openai/contract-general'
@@ -102,6 +105,7 @@ $envLines | Set-Content -LiteralPath $composeEnvFile -Encoding UTF8
 $baseComposeArgs = @(
     'compose',
     '--file', $composePath,
+    '--file', (Join-Path $composeDir 'tests/fixtures/compose.contract.yaml'),
     '--project-name', $ProjectName,
     '--env-file', $tempEnvFile
 )
@@ -109,7 +113,7 @@ $baseComposeArgs = @(
 Push-Location $composeDir
 try {
     try {
-        & docker @($baseComposeArgs + @('down', '--volumes', '--remove-orphans')) *> $null
+        & docker @($baseComposeArgs + @('--profile', '*', 'down', '--volumes', '--remove-orphans')) *> $null
     }
     catch {
         Write-Warning "Pre-cleanup before gateway contract run returned a non-fatal error: $_"
@@ -117,6 +121,8 @@ try {
 
     Remove-StaleComposeArtifacts -ProjectName $ProjectName
 
+    # The gateway does not depend on these, so wait for them here.
+    Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('up', '-d', '--wait', 'general-backend', 'vision-backend', 'multimodal-backend', 'fast-backend'))
     Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('--profile', 'headless', 'up', '-d', 'gateway', 'coding-backend', 'embeddings-backend'))
 
     $authHeader = @{ Authorization = "Bearer $masterKey" }
@@ -152,7 +158,7 @@ try {
         throw 'Chat completion response did not include assistant content.'
     }
 
-    # Each alias has its own backend model setting; the mock echoes what it was asked for.
+    # Each alias has its own model and base URL; the mock names itself and what it was asked for.
     $aliasModels = [ordered]@{
         coding = 'contract-coding'
         general = 'contract-general'
@@ -167,9 +173,9 @@ try {
         } | ConvertTo-Json -Depth 8
 
         $reply = Invoke-RestMethod -Uri "http://127.0.0.1:$GatewayPort/v1/chat/completions" -Headers $authHeader -Method Post -ContentType 'application/json' -Body $aliasBody
-        $expected = "requested=$($aliasModels[$alias]) "
+        $expected = "mock[local-$alias] requested=$($aliasModels[$alias]) "
         if (-not ([string]$reply.choices[0].message.content).Contains($expected)) {
-            throw "Alias '$alias' did not forward its own backend model id. Expected $expected, got: $($reply.choices[0].message.content)"
+            throw "Alias '$alias' did not use its own base URL and backend model id. Expected $expected, got: $($reply.choices[0].message.content)"
         }
     }
 
@@ -238,7 +244,7 @@ try {
 }
 finally {
     try {
-        Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('down', '--volumes', '--remove-orphans'))
+        Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('--profile', '*', 'down', '--volumes', '--remove-orphans'))
     }
     catch {
         Write-Warning "docker compose down failed: $_"

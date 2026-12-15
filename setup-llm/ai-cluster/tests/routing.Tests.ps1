@@ -66,14 +66,14 @@ Describe 'Ollama route profile' {
     It 'refuses a route that names a cloud tag' {
         $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:31b-cloud'
 
-        { Get-OllamaRouteModels -Lines $lines } | Should -Throw '*cloud tag*'
+        { Get-OllamaRouteModels -Settings (Get-EnvLineMap -Lines $lines) } | Should -Throw '*cloud tag*'
     }
 
     It 'follows the coding route for an alias without its own setting' {
         $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
             'LOCAL_GENERAL_MODEL=openai/qwen3.5:9b', 'LOCAL_VISION_MODEL='
 
-        $models = Get-OllamaRouteModels -Lines $lines
+        $models = Get-OllamaRouteModels -Settings (Get-EnvLineMap -Lines $lines)
 
         $models.Chat | Should -Be @('gemma4:12b', 'qwen3.5:9b')
         ($models.Image | ForEach-Object { "$($_.Route)=$($_.Model)" }) | Should -Be @('VISION=gemma4:12b', 'MULTIMODAL=gemma4:12b')
@@ -83,7 +83,7 @@ Describe 'Ollama route profile' {
         $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
             'LOCAL_VISION_BASE_URL=http://my-box:9000/v1', 'LOCAL_VISION_MODEL=openai/other'
 
-        $models = Get-OllamaRouteModels -Lines $lines
+        $models = Get-OllamaRouteModels -Settings (Get-EnvLineMap -Lines $lines)
 
         @($models.Image).Route | Should -Be 'MULTIMODAL'
     }
@@ -92,7 +92,7 @@ Describe 'Ollama route profile' {
         $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
             'LOCAL_VISION_BASE_URL=http://gpu-box:11434/v1', 'LOCAL_VISION_MODEL=openai/remote-model'
 
-        $models = Get-OllamaRouteModels -Lines $lines
+        $models = Get-OllamaRouteModels -Settings (Get-EnvLineMap -Lines $lines)
 
         @($models.Image).Route | Should -Be 'MULTIMODAL'
     }
@@ -101,7 +101,7 @@ Describe 'Ollama route profile' {
         $lines = 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:12b',
             'LOCAL_VISION_MODEL=openai/gemma4:31b-cloud'
 
-        { Get-OllamaRouteModels -Lines $lines } | Should -Throw '*LOCAL_VISION_MODEL*cloud tag*'
+        { Get-OllamaRouteModels -Settings (Get-EnvLineMap -Lines $lines) } | Should -Throw '*LOCAL_VISION_MODEL*cloud tag*'
     }
 
     It 'refuses an image alias whose model has no image input' {

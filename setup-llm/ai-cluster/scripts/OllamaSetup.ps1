@@ -50,15 +50,21 @@ function Get-OllamaProfile {
 function Update-ClusterEnv {
     # Fills placeholder secrets and applies the Ollama profile. A value the operator
     # set themselves is kept and reported; only placeholders and shipped defaults change.
-    param([string[]]$Lines, [string[]]$ExampleLines, [int]$Port = 11434)
+    # Current holds the values of those lines as Compose reads them.
+    param(
+        [string[]]$Lines,
+        [string[]]$ExampleLines,
+        [int]$Port = 11434,
+        [System.Collections.IDictionary]$Current = (Get-EnvLineMap -Lines $Lines)
+    )
 
     $result = @($Lines)
     $changed = [System.Collections.Generic.List[string]]::new()
     $kept = [System.Collections.Generic.List[string]]::new()
 
     foreach ($key in 'LITELLM_MASTER_KEY', 'LOCAL_INFERENCE_API_KEY', 'WEBUI_SECRET_KEY') {
-        $current = (Get-EnvLineMap -Lines $result)[$key]
-        if ([string]::IsNullOrWhiteSpace($current) -or $current -match $script:PlaceholderPattern) {
+        $value = $Current[$key]
+        if ([string]::IsNullOrWhiteSpace($value) -or $value -match $script:PlaceholderPattern) {
             $secret = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
             if ($key -eq 'LITELLM_MASTER_KEY') { $secret = "sk-$secret" }
             $result = @(Set-EnvLine -Lines $result -Key $key -Value $secret)
@@ -69,14 +75,14 @@ function Update-ClusterEnv {
     $defaults = Get-EnvLineMap -Lines $ExampleLines
     $routes = Get-OllamaProfile -ExampleLines $ExampleLines -Port $Port
     foreach ($key in $routes.Keys) {
-        $current = (Get-EnvLineMap -Lines $result)[$key]
-        if ($current -eq $routes[$key]) { continue }
-        if ([string]::IsNullOrWhiteSpace($current) -or $current -eq $defaults[$key]) {
+        $value = $Current[$key]
+        if ($value -eq $routes[$key]) { continue }
+        if ([string]::IsNullOrWhiteSpace($value) -or $value -eq $defaults[$key]) {
             $result = @(Set-EnvLine -Lines $result -Key $key -Value $routes[$key])
             $changed.Add($key)
         }
         else {
-            $kept.Add("$key=$current")
+            $kept.Add("$key=$value")
         }
     }
 
@@ -85,26 +91,25 @@ function Update-ClusterEnv {
 
 function Get-OllamaRouteModels {
     # Which local tags the effective .env sends to Ollama, split by how they are verified.
-    param([string[]]$Lines, [int]$Port = 11434)
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Settings, [int]$Port = 11434)
 
-    $map = Get-EnvLineMap -Lines $Lines
     $chat = [System.Collections.Generic.List[string]]::new()
     $embeddings = [System.Collections.Generic.List[string]]::new()
     $image = [System.Collections.Generic.List[object]]::new()
     foreach ($route in 'CODING', 'GENERAL', 'VISION', 'MULTIMODAL', 'FAST', 'EMBEDDINGS') {
         # As in compose.yaml: an unset or empty alias setting is the coding one.
-        $settings = @{}
+        $alias = @{}
         foreach ($name in 'BASE_URL', 'MODEL') {
             $key = "LOCAL_${route}_$name"
-            if ($route -in 'GENERAL', 'VISION', 'MULTIMODAL' -and [string]::IsNullOrWhiteSpace($map[$key])) { $key = "LOCAL_CODING_$name" }
-            $settings[$name] = [string]$map[$key]
+            if ($route -in 'GENERAL', 'VISION', 'MULTIMODAL' -and [string]::IsNullOrWhiteSpace($Settings[$key])) { $key = "LOCAL_CODING_$name" }
+            $alias[$name] = [string]$Settings[$key]
         }
-        if ($settings['BASE_URL'] -notmatch ":$Port(/|$)") { continue }
-        $model = $settings['MODEL'] -replace '^openai/', ''
+        if ($alias['BASE_URL'] -notmatch ":$Port(/|$)") { continue }
+        $model = $alias['MODEL'] -replace '^openai/', ''
         if ([string]::IsNullOrWhiteSpace($model)) { throw "LOCAL_${route}_BASE_URL points at Ollama but LOCAL_${route}_MODEL is empty." }
         if ($model -match '[:-]cloud$') { throw "LOCAL_${route}_MODEL names an Ollama cloud tag ($model); it would send prompts off this machine." }
         # Capabilities are asked of this machine's Ollama, so only routes that reach it.
-        if ($route -in 'VISION', 'MULTIMODAL' -and $settings['BASE_URL'] -match '//(host\.docker\.internal|127\.0\.0\.1|localhost|\[::1\]):') { $image.Add([pscustomobject]@{ Route = $route; Model = $model }) }
+        if ($route -in 'VISION', 'MULTIMODAL' -and $alias['BASE_URL'] -match '//(host\.docker\.internal|127\.0\.0\.1|localhost|\[::1\]):') { $image.Add([pscustomobject]@{ Route = $route; Model = $model }) }
         # Not "$list = if ...": an empty list leaving an if block unrolls to $null.
         if ($route -eq 'EMBEDDINGS') { $list = $embeddings } else { $list = $chat }
         if (-not $list.Contains($model)) { $list.Add($model) }

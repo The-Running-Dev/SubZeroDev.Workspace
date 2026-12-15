@@ -9,30 +9,6 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Get-EnvMap {
-    param([Parameter(Mandatory)][string]$Path)
-
-    $result = @{}
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        return $result
-    }
-
-    foreach ($line in Get-Content -LiteralPath $Path) {
-        $trimmed = $line.Trim()
-        if ([string]::IsNullOrWhiteSpace($trimmed) -or $trimmed.StartsWith('#')) {
-            continue
-        }
-
-        $parts = $trimmed -split '=', 2
-        if ($parts.Count -ne 2) {
-            continue
-        }
-
-        $result[$parts[0].Trim()] = $parts[1].Trim()
-    }
-
-    return $result
-}
 
 function Test-PlaceholderValue {
     param([string]$Value)
@@ -95,11 +71,21 @@ else {
     }
 }
 
+# .env as the gateway's Compose run reads it; null when it cannot be read.
+$envMap = $null
 if (-not (Test-Path -LiteralPath $envFile -PathType Leaf)) {
     Add-Check -Name 'runtime-env' -Status 'warning' -Message '.env not found. Copy .env.example before running gateway contracts.'
 }
+elseif ($null -eq (Get-Command docker -ErrorAction SilentlyContinue)) {
+    Add-Check -Name 'runtime-env' -Status 'warning' -Message 'Docker CLI not found, so .env was not read.'
+}
 else {
-    $envMap = Get-EnvMap -Path $envFile
+    . (Join-Path $clusterRoot 'scripts/ComposeEnv.ps1')
+    try { $envMap = Get-ComposeEnvMap -Lines @(Get-Content -LiteralPath $envFile) }
+    catch { Add-Check -Name 'runtime-env' -Status 'error' -Message $_.Exception.Message }
+}
+
+if ($null -ne $envMap) {
     $master = if ($envMap.ContainsKey('LITELLM_MASTER_KEY')) { [string]$envMap['LITELLM_MASTER_KEY'] } else { '' }
     $backend = if ($envMap.ContainsKey('LOCAL_INFERENCE_API_KEY')) { [string]$envMap['LOCAL_INFERENCE_API_KEY'] } else { '' }
 
@@ -119,17 +105,16 @@ else {
 }
 
 # vision and multimodal on a text-only model must show here, not answer without the image.
-if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+if ($null -ne $envMap) {
     . (Join-Path $clusterRoot 'scripts/OllamaProbe.ps1')
     . (Join-Path $clusterRoot 'scripts/OllamaSetup.ps1')
-    $hostSetting = if ($env:OLLAMA_HOST) { $env:OLLAMA_HOST } else { '127.0.0.1:11434' }
-    $ollamaUrl = if ($hostSetting -match '^https?://') { $hostSetting.TrimEnd('/') } else { "http://$($hostSetting.TrimEnd('/'))" }
+    $ollamaUrl = Get-OllamaBaseUrl -Setting $env:OLLAMA_HOST
 
     try {
-        $routes = Get-OllamaRouteModels -Lines @(Get-Content -LiteralPath $envFile) -Port ([Uri]$ollamaUrl).Port
+        $routes = Get-OllamaRouteModels -Settings $envMap -Port ([Uri]$ollamaUrl).Port
         if ($routes.Image.Count -gt 0) {
             # Only now: OLLAMA_HOST does not matter when no image alias uses Ollama.
-            if (-not (Test-LoopbackUrl -Url $ollamaUrl)) { throw "OLLAMA_HOST is '$hostSetting', which is not loopback." }
+            if (-not (Test-LoopbackUrl -Url $ollamaUrl)) { throw "OLLAMA_HOST is '$env:OLLAMA_HOST', which is not loopback." }
             try { $null = Invoke-RestMethod -Uri "$ollamaUrl/api/version" -TimeoutSec 5 }
             catch {
                 Add-Check -Name 'image-routes' -Status 'warning' -Message 'Ollama is not reachable, so image input was not checked for vision and multimodal.'

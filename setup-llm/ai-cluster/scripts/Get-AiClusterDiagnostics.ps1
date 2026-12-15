@@ -10,34 +10,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Get-EnvMap {
-    param([Parameter(Mandatory)][string]$Path)
-
-    $result = @{}
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        return $result
-    }
-
-    foreach ($line in Get-Content -LiteralPath $Path) {
-        $trimmed = $line.Trim()
-        if ([string]::IsNullOrWhiteSpace($trimmed) -or $trimmed.StartsWith('#')) {
-            continue
-        }
-
-        $parts = $trimmed -split '=', 2
-        if ($parts.Count -ne 2) {
-            continue
-        }
-
-        $key = $parts[0].Trim()
-        $value = $parts[1].Trim()
-        if (-not [string]::IsNullOrWhiteSpace($key)) {
-            $result[$key] = $value
-        }
-    }
-
-    return $result
-}
+. (Join-Path $PSScriptRoot 'ComposeEnv.ps1')
 
 function Get-RedactedEnvSummary {
     param([Parameter(Mandatory)][hashtable]$EnvMap)
@@ -182,7 +155,17 @@ function Invoke-GatewayProbe {
 }
 
 $composePath = (Resolve-Path -LiteralPath $ComposeFile).Path
-$envMap = Get-EnvMap -Path $EnvFile
+$envMap = @{}
+$envError = $null
+if (Test-Path -LiteralPath $EnvFile -PathType Leaf) {
+    if ($null -eq (Get-Command docker -ErrorAction SilentlyContinue)) {
+        $envError = 'Docker CLI not found, so .env was not read.'
+    }
+    else {
+        try { $envMap = Get-ComposeEnvMap -Lines @(Get-Content -LiteralPath $EnvFile) }
+        catch { $envError = $_.Exception.Message }
+    }
+}
 $diagnostics = [ordered]@{
     generated_at_utc = (Get-Date).ToUniversalTime().ToString('o')
     compose_file = $composePath
@@ -196,8 +179,16 @@ $diagnostics = [ordered]@{
     )
 }
 
+if ($envError) { $diagnostics.notes += $envError }
+
 if ($ProbeGateway) {
-    if (-not $envMap.ContainsKey('LITELLM_MASTER_KEY') -or [string]::IsNullOrWhiteSpace([string]$envMap['LITELLM_MASTER_KEY'])) {
+    if ($envError) {
+        $diagnostics.gateway_probe = [ordered]@{
+            status = 'skipped'
+            reason = $envError
+        }
+    }
+    elseif (-not $envMap.ContainsKey('LITELLM_MASTER_KEY') -or [string]::IsNullOrWhiteSpace([string]$envMap['LITELLM_MASTER_KEY'])) {
         $diagnostics.gateway_probe = [ordered]@{
             status = 'skipped'
             reason = 'LITELLM_MASTER_KEY missing in .env'

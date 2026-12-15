@@ -85,7 +85,7 @@ function Invoke-Scenario {
     Push-Location $composeDir
     try {
         try {
-            & docker @($baseComposeArgs + @('down', '--volumes', '--remove-orphans')) *> $null
+            & docker @($baseComposeArgs + @('--profile', '*', 'down', '--volumes', '--remove-orphans')) *> $null
         }
         catch {
             Write-Warning "Scenario '$Name' pre-cleanup returned a non-fatal error: $_"
@@ -101,7 +101,7 @@ function Invoke-Scenario {
     }
     finally {
         try {
-            Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('down', '--volumes', '--remove-orphans'))
+            Invoke-CheckedCommand -FilePath 'docker' -ArgumentList ($baseComposeArgs + @('--profile', '*', 'down', '--volumes', '--remove-orphans'))
         }
         catch {
             Write-Warning "Scenario '$Name' cleanup failed: $_"

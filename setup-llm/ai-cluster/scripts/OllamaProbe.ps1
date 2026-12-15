@@ -13,6 +13,27 @@ function Get-OllamaField {
     return $property.Value
 }
 
+function Get-OllamaBaseUrl {
+    # Reads OLLAMA_HOST as Ollama does: a bare host means port 11434, while an
+    # explicit http:// or https:// without a port means that scheme's port.
+    param([string]$Setting)
+
+    $value = ([string]$Setting).Trim().Trim('"', "'").Trim().TrimEnd('/')
+    if (-not $value) { return 'http://127.0.0.1:11434' }
+    if ($value -match '^https?://') { return $value }
+
+    $hostPort, $path = $value -split '/', 2
+    $address = $null
+    if ($hostPort -notmatch '^\[' -and [System.Net.IPAddress]::TryParse($hostPort, [ref]$address) -and
+        $address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetworkV6) {
+        $hostPort = "[$hostPort]"
+    }
+    if ($hostPort -match '^:\d+$') { $hostPort = "127.0.0.1$hostPort" }
+    if ($hostPort -notmatch '^(\[[^\]]*\]|[^:\[\]]*):\d+$') { $hostPort = "${hostPort}:11434" }
+    if ($path) { return "http://$hostPort/$path" }
+    return "http://$hostPort"
+}
+
 function Test-LoopbackUrl {
     param([Parameter(Mandatory)][string]$Url)
 
