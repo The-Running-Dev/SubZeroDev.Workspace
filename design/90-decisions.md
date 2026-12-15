@@ -7,6 +7,57 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 None. The last five items are issues #97 to #101.
 
+### 2026-12-15 — Gateway access from BSTYLE: scoped keys need Postgres (#101)
+Context: #101 wants a scoped key per client for BSTYLE. The 2026-12-10 entry on
+the MCP tool called LiteLLM's scoped keys "expected to need a database the
+compose stack does not run — not verified". Checked on 2026-12-15: LiteLLM's
+documentation requires Postgres for virtual keys and documents no file-defined
+key mode, and the running gateway (LiteLLM 1.113.1, tag `main-stable`) has no
+`DATABASE_URL`. Ben approved the approach in the design session.
+Chosen: LiteLLM virtual keys, with a Postgres container added by the LAN layer
+only. A default install keeps no database. Design in
+[gateway-lan-access.md](gateway-lan-access.md).
+Rejected: giving BSTYLE the master key (it mints and deletes keys; the brief
+forbids it); an authenticating reverse proxy with static tokens and no database
+(hand-written security code that holds the master key, revocation by file edit,
+paths filtered by hand); virtual keys plus TLS (reopens Ben's no-encryption
+answer, adds certificate upkeep); SQLite or a file store (not documented for
+virtual keys).
+Reversibility: expensive once built. The database adds a stateful container and
+makes a gateway upgrade one-way. Not built, and no change to BEAST is approved.
+
+### 2026-12-15 — Open WebUI uses its own scoped key on the LAN (#101)
+Context: Open WebUI reaches the gateway with the master key
+(`OPENAI_API_KEY` in `compose.yaml`). A browser chat page from BSTYLE would
+reach every alias through that key, and anyone who became an Open WebUI admin
+could read a key that mints and deletes keys.
+Chosen: while the LAN layer is on, Open WebUI gets a scoped key of its own,
+limited like a client key, and the master key leaves its environment. Ben chose
+this over the alternatives.
+Rejected: keeping the master key (an accepted risk Ben declined); leaving Open
+WebUI off the LAN (reverses his earlier answer that the browser page is in scope).
+Reversibility: cheap before it is built; afterwards the layer is disabled and
+Open WebUI is recreated with the master key as today.
+
+### 2026-12-15 — Shape of the LAN layer (#101)
+Context: the design needed the form of the exposure, and what to do with the
+database and the image.
+Chosen: one gateway, with the LAN layer adding the database to it as an additive
+overlay; both listeners bind to BEAST's own LAN address from `.env` and fail
+closed if it is absent; Open WebUI sign-up off; the gateway's browser admin UI
+and interactive docs off; the key database kept disposable, with no backup (loss
+revokes every key and Ben reissues them); the gateway image pinned to an exact
+version when the layer lands, because a persistent schema makes upgrades one-way;
+firewall rule created last on enable and removed first on disable; enable and
+disable plan only unless an explicit apply flag is given.
+Rejected: a second gateway for the LAN (doubles configuration, health checks and
+tests; the cost accepted instead is that Postgres down means the gateway down
+while the layer is on); binding all interfaces (the firewall becomes the only
+layer, and any other network BEAST joins is listened on); backing up the volume
+(the keys are reissuable); staying on `main-stable` (an unrecoverable schema
+migration on a floating tag).
+Reversibility: cheap before it is built.
+
 ### 2026-12-14 — S9: an agent scored W1 and W5
 Context: the W1 and W5 rubrics say a person scores them, and Ben asked the agent
 to do it.
