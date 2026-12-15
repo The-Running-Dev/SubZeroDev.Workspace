@@ -77,7 +77,8 @@ Stated (§ P6, *Out of scope*):
   another device on the same network could read a key.
 - Ben: the firewall rule applies on the Private network profile only. On any
   other network the gateway and Open WebUI stay unreachable.
-- Ben: BSTYLE has a fixed or reserved address.
+- Ben: BSTYLE has a fixed or reserved address, 192.168.1.60. The firewall rule
+  can name it as the only permitted remote address.
 - `Assumed:` the master key in `ai-cluster/.env` never leaves BEAST and is
   never one of the per-client keys.
 - `Assumed:` the gateway and Open WebUI stay reachable on loopback for BEAST's
@@ -88,8 +89,6 @@ Stated (§ P6, *Out of scope*):
 
 ## Open
 
-- `Open:` BSTYLE's address. Ben will check it. The firewall rule cannot be
-  written without it.
 - `Open:` whether Open WebUI's own accounts are enough for BSTYLE. Its login
   is separate from the gateway key, and Open WebUI uses the gateway's master
   key to reach the gateway today (`compose.yaml`, `OPENAI_API_KEY`). A browser
