@@ -54,7 +54,9 @@ fake loopback Ollama that records each request it receives.
   case. The test runs in CI on every Node version CI uses (22.18 and 24) and
   on BEAST's. A control in the same test sends one request through the global
   agent under `NODE_USE_ENV_PROXY=1` and confirms the proxy counts it, so the
-  test is known to detect proxying.
+  test is known to detect proxying. The `--use-env-proxy` case and the control
+  run only where Node knows that flag, which 22.18 does not (decision log,
+  2026-12-14, S10).
 
   The server runs under Node's permission model with read access to its own
   file and `setup-llm/node_modules` only, and a test confirms a file write and
@@ -170,13 +172,13 @@ fake loopback Ollama that records each request it receives.
     entering Sonnet's context, later requests to Anthropic and the session
     transcript.
 
-## Local model comparison LM2 — proposed
+## Local model comparison LM2 — run on the CPU
 
-Method: [local model evaluation](local-model-evaluation.md), *LM2*. Not
-accepted yet. Runs before LM1's default recommendation and needs no LM1 code.
-Planned on 2026-12-13 as [S8](#s8--lm2-fixtures-and-acceptance-checks) and
-[S9](#s9--lm2-on-the-cpu), on the CPU, since P1 found no GPU runtime on this
-card and driver.
+Method: [local model evaluation](local-model-evaluation.md), *LM2*. Runs before
+LM1's default recommendation and needs no LM1 code. Run as
+[S8](#s8--lm2-fixtures-and-acceptance-checks) and [S9](#s9--lm2-on-the-cpu), on
+the CPU, since P1 found no GPU runtime on this card and driver. No candidate
+qualified, so no default model is named (decision log, 2026-12-14).
 
 - LM2.1 At least three independent fixtures per workload, their rubrics, and
   the eligibility thresholds are committed before any run, with no private
