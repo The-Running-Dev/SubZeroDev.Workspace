@@ -150,12 +150,12 @@ function Start-OllamaRuntime {
 function Invoke-OllamaSetup {
     . (Join-Path $clusterRoot 'scripts/OllamaProbe.ps1')
     . (Join-Path $clusterRoot 'scripts/OllamaSetup.ps1')
+    . (Join-Path $clusterRoot 'scripts/ComposeEnv.ps1')
 
     # OLLAMA_HOST is honoured only on loopback: Ollama has no authentication.
-    $hostSetting = if ($env:OLLAMA_HOST) { $env:OLLAMA_HOST } else { '127.0.0.1:11434' }
-    $script:ollamaUrl = if ($hostSetting -match '^https?://') { $hostSetting.TrimEnd('/') } else { "http://$($hostSetting.TrimEnd('/'))" }
+    $script:ollamaUrl = Get-OllamaBaseUrl -Setting $env:OLLAMA_HOST
     if (-not (Test-LoopbackUrl -Url $ollamaUrl)) {
-        throw "OLLAMA_HOST is '$hostSetting', which is not loopback. Unset it or set it to 127.0.0.1."
+        throw "OLLAMA_HOST is '$env:OLLAMA_HOST', which is not loopback. Unset it or set it to 127.0.0.1."
     }
     $port = ([Uri]$ollamaUrl).Port
 
@@ -172,7 +172,12 @@ function Invoke-OllamaSetup {
     $exampleLines = @(Get-Content -LiteralPath $envExample)
     $envExists = Test-Path -LiteralPath $envFile -PathType Leaf
     $currentLines = if ($envExists) { @(Get-Content -LiteralPath $envFile) } else { $exampleLines }
-    $update = Update-ClusterEnv -Lines $currentLines -ExampleLines $exampleLines -Port $port
+    # Compose reads .env here, so even a preview needs the Docker CLI.
+    if ($WhatIfPreference -and -not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        Write-Host '[INFO] -WhatIf: Docker CLI not found, so .env is not read and no route changes are previewed.' -ForegroundColor Yellow
+        return
+    }
+    $update = Update-ClusterEnv -Lines $currentLines -ExampleLines $exampleLines -Port $port -Current (Get-ComposeEnvMap -Lines $currentLines -FileOnly)
     foreach ($kept in $update.Kept) {
         Write-Host "[WARN] Keeping your own setting: $kept" -ForegroundColor Yellow
     }
@@ -187,7 +192,8 @@ function Invoke-OllamaSetup {
         Write-Host "[OK] $envFile is already configured." -ForegroundColor Green
     }
 
-    $models = Get-OllamaRouteModels -Lines $update.Lines -Port $port
+    $settings = Get-ComposeEnvMap -Lines $update.Lines
+    $models = Get-OllamaRouteModels -Settings $settings -Port $port
     $installed = @()
     if (Test-OllamaServer) {
         $installed = @(Get-OllamaField (Invoke-RestMethod -Uri "$ollamaUrl/api/tags" -TimeoutSec 10) 'models')
@@ -227,8 +233,7 @@ function Invoke-OllamaSetup {
     & docker compose --file $composeFile --profile ui up --detach --wait
     if ($LASTEXITCODE -ne 0) { throw "docker compose up failed (exit $LASTEXITCODE). See: docker compose --file `"$composeFile`" --profile ui logs" }
 
-    $envMap = Get-EnvLineMap -Lines $update.Lines
-    $gatewayPort = if ($envMap['GATEWAY_BIND_PORT']) { [int]$envMap['GATEWAY_BIND_PORT'] } else { 4000 }
+    $gatewayPort = if ($settings['GATEWAY_BIND_PORT']) { [int]$settings['GATEWAY_BIND_PORT'] } else { 4000 }
     $diagnostics = & (Join-Path $clusterRoot 'scripts/Get-AiClusterDiagnostics.ps1') -ProbeGateway -AsJson -GatewayPort $gatewayPort |
         Out-String | ConvertFrom-Json
     $probe = $diagnostics.gateway_probe
@@ -239,7 +244,7 @@ function Invoke-OllamaSetup {
 
     if ($models.Embeddings.Count -gt 0) {
         $body = @{ model = 'embeddings'; input = 'setup probe' } | ConvertTo-Json
-        $null = Invoke-RestMethod -Uri "http://127.0.0.1:$gatewayPort/v1/embeddings" -Method Post -Body $body -ContentType 'application/json' -Headers @{ Authorization = "Bearer $($envMap['LITELLM_MASTER_KEY'])" } -TimeoutSec 120
+        $null = Invoke-RestMethod -Uri "http://127.0.0.1:$gatewayPort/v1/embeddings" -Method Post -Body $body -ContentType 'application/json' -Headers @{ Authorization = "Bearer $($settings['LITELLM_MASTER_KEY'])" } -TimeoutSec 120
         Write-Host '[OK] Gateway answered on the embeddings route.' -ForegroundColor Green
     }
 

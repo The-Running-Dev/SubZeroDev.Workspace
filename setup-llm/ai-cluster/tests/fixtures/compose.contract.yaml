@@ -1,0 +1,29 @@
+# Gateway contract test only, layered over compose.yaml: one mock backend per alias, so a
+# reply names the base URL the gateway used. Paths resolve against compose.yaml's folder.
+x-mock: &mock
+  image: python:3.12-alpine
+  volumes:
+    - ./tests/fixtures/mock-openai-backend.py:/app/mock-openai-backend.py:ro
+  environment:
+    BACKEND_API_KEY: ${LOCAL_INFERENCE_API_KEY:?}
+  networks:
+    - ai-cluster-net
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=5)"]
+    interval: 2s
+    timeout: 5s
+    retries: 30
+
+services:
+  general-backend:
+    <<: *mock
+    command: [python, /app/mock-openai-backend.py, --mode, chat, --port, "8081", --name, local-general]
+  vision-backend:
+    <<: *mock
+    command: [python, /app/mock-openai-backend.py, --mode, chat, --port, "8081", --name, local-vision]
+  multimodal-backend:
+    <<: *mock
+    command: [python, /app/mock-openai-backend.py, --mode, chat, --port, "8081", --name, local-multimodal]
+  fast-backend:
+    <<: *mock
+    command: [python, /app/mock-openai-backend.py, --mode, chat, --port, "8081", --name, local-fast]

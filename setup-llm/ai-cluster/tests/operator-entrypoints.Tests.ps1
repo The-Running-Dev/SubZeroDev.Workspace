@@ -26,6 +26,7 @@ Describe 'AI cluster setup/doctor entry points' {
 Describe 'setup-ai-cluster.ps1 -Ollama' {
     BeforeAll {
         $script:sourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $script:realDocker = (Get-Command docker -CommandType Application | Select-Object -First 1).Source
 
         # Runs the real entry point from a throwaway copy, with ollama and docker
         # replaced by shims and the slow child checks stubbed.
@@ -37,14 +38,21 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
             $bin = Join-Path $root 'bin'
             New-Item -ItemType Directory -Path $bin, (Join-Path $root 'scripts'), (Join-Path $root 'ai-cluster/scripts'), (Join-Path $root 'ai-cluster/config') | Out-Null
             Copy-Item (Join-Path $script:sourceRoot 'scripts/setup-ai-cluster.ps1') (Join-Path $root 'scripts')
-            foreach ($file in 'compose.yaml', '.env.example', 'config/local-inference.example.json', 'scripts/OllamaProbe.ps1', 'scripts/OllamaSetup.ps1') {
+            foreach ($file in 'compose.yaml', '.env.example', 'config/local-inference.example.json', 'scripts/OllamaProbe.ps1', 'scripts/OllamaSetup.ps1', 'scripts/ComposeEnv.ps1') {
                 Copy-Item (Join-Path $script:sourceRoot "ai-cluster/$file") (Join-Path $root "ai-cluster/$file")
             }
 
             $log = Join-Path $root 'calls.log'
             foreach ($name in 'ollama', 'docker') {
-                Set-Content (Join-Path $bin "$name.ps1") "Add-Content -LiteralPath '$log' -Value ('$name ' + (`$args -join ' ')); exit 0"
+                Set-Content (Join-Path $bin "$name.ps1") "[System.IO.File]::AppendAllText('$log', ('$name ' + (`$args -join ' ') + [char]10)); exit 0"
             }
+            # Reading .env is Compose's own job, so that one call reaches the real CLI.
+            Set-Content (Join-Path $bin 'docker.ps1') @"
+# Not Add-Content: -WhatIf would silence it and hide what a preview ran.
+[System.IO.File]::AppendAllText('$log', ('docker ' + (`$args -join ' ') + [char]10))
+if ((`$args -join ' ') -like '*config --environment') { `$input | & '$script:realDocker' @args; exit `$LASTEXITCODE }
+exit 0
+"@
             Set-Content (Join-Path $root 'scripts/doctor-ai-cluster.ps1') "Add-Content -LiteralPath '$log' -Value 'doctor'; exit 0"
             Set-Content (Join-Path $root 'ai-cluster/scripts/Test-OllamaRuntime.ps1') @"
 param([switch]`$Force, `$BaseUrl, `$Model)
@@ -111,6 +119,58 @@ exit 0
             $listener.Stop()
             return $port
         }
+
+        # The doctor over the same shims, with its slow child checks stubbed.
+        function Invoke-Doctor {
+            param([string[]]$EnvLines, [string]$OllamaHost)
+
+            $sandbox = New-SetupSandbox
+            Copy-Item (Join-Path $script:sourceRoot 'scripts/doctor-ai-cluster.ps1') (Join-Path $sandbox.Root 'scripts') -Force
+            foreach ($stub in 'Test-AiCluster.ps1', 'Test-OperationalControls.ps1') {
+                Set-Content (Join-Path $sandbox.Root "ai-cluster/scripts/$stub") '# stub'
+            }
+            Set-Content -LiteralPath $sandbox.Env -Value $EnvLines
+
+            $originalPath = $env:PATH
+            $originalHost = $env:OLLAMA_HOST
+            try {
+                $env:PATH = "$($sandbox.Bin)$([IO.Path]::PathSeparator)$originalPath"
+                $env:OLLAMA_HOST = $OllamaHost
+                $summary = & pwsh -NoProfile -NonInteractive -File (Join-Path $sandbox.Root 'scripts/doctor-ai-cluster.ps1') -AsJson |
+                    Out-String | ConvertFrom-Json
+                return @($summary.checks | Where-Object { $_.name -eq 'image-routes' })
+            }
+            finally {
+                $env:PATH = $originalPath
+                $env:OLLAMA_HOST = $originalHost
+            }
+        }
+    }
+
+    It 'doctor reports image-routes as an error for a text-only model, and ok for one that takes images' {
+        $port = Get-FreePort
+        $envLines = "LOCAL_CODING_BASE_URL=http://host.docker.internal:$port/v1", 'LOCAL_CODING_MODEL="openai/gemma4:e4b" # main'
+
+        foreach ($case in @(@('"completion"', 'error', 'gemma4:e4b, which has no image input'), @('"completion","vision"', 'ok', 'take images'))) {
+            $server = Start-StandInServer -Port $port -Capabilities $case[0]
+            try {
+                $check = Invoke-Doctor -EnvLines $envLines -OllamaHost "127.0.0.1:$port"
+
+                $check.status | Should -Be $case[1] -Because $check.message
+                $check.message | Should -Match $case[2]
+            }
+            finally {
+                Stop-Job $server
+                Remove-Job $server -Force
+            }
+        }
+    }
+
+    It 'doctor still checks image input when OLLAMA_HOST has no port' {
+        # Ok, warning or error depends on whether Ollama runs here; before the fix there was no check.
+        $check = Invoke-Doctor -EnvLines 'LOCAL_CODING_BASE_URL=http://host.docker.internal:11434/v1', 'LOCAL_CODING_MODEL=openai/gemma4:e4b' -OllamaHost '127.0.0.1'
+
+        @($check).Count | Should -Be 1
     }
 
     It 'changes nothing under -WhatIf' {
@@ -121,7 +181,8 @@ exit 0
         $result.ExitCode | Should -Be 0 -Because $result.Output
         $result.Output | Should -Match 'ollama pull'
         Test-Path -LiteralPath $sandbox.Env | Should -BeFalse
-        Test-Path -LiteralPath $sandbox.Log | Should -BeFalse
+        # Reading .env through Compose is the only call a preview may make.
+        @(Get-Content -LiteralPath $sandbox.Log) -notmatch '^docker compose .* config --environment$' | Should -BeNullOrEmpty
     }
 
     It 'refuses an OLLAMA_HOST that is not loopback' {
