@@ -142,8 +142,19 @@ disabled sign-up.
 | Disable and repeat | Both LAN ports closed. The operator restored loopback, stopped Postgres, retained its volume, and reported default mode on the second disable. |
 | Route preflight | Deliberate off-host and cloud configurations were rejected without changing the environment file. |
 
+A separate Ollama process on BEAST listened on loopback with GPU device
+visibility disabled. The full readiness run reached the 75-second request
+timeout and stopped before LAN publication. A smaller coding request through
+the isolated loopback gateway then returned HTTP 200 at 17:39:36 UTC. Ollama
+recorded the matching request, and the loaded `qwen2.5:0.5b` reported
+`size_vram: 0`. The gateway request ID was
+`chatcmpl-db4d4eca-4c2b-40e4-b003-02e3761ea39c`. The temporary runtime and test
+containers were stopped after verification.
+
 ## Remaining acceptance
 
 The production Compose project still belongs to the separate worktree.
+The host address is assigned by DHCP and its reservation has not been verified.
 Production activation, BSTYLE acceptance, and the gated laptop inventory and
-model removal checks remain open.
+model removal checks remain open. The isolated LAN smoke used GPU-backed
+inference. The CPU result covers the isolated loopback coding request only.
