@@ -7,6 +7,28 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 None. The last five items are issues #97 to #101.
 
+### 2026-12-16 — #101: scoped authentication without IP or firewall filtering
+Context: the original LAN contract required per-key source-address limits and
+a BSTYLE-only Private-profile firewall rule. The isolated qualification in
+[the evidence report](evidence/2026-12-16-gateway-lan-qualification.md) found
+that the pinned gateway did not implement the per-key IP field. Ben explicitly
+instructed: drop IP and firewall filtering because all use is internal to the
+same LAN.
+Chosen: amend [gateway-lan-access.md](gateway-lan-access.md), including L3 and
+L5, to retain scoped authentication without source-address or firewall gates.
+The security review records the broader reach of a stolen key. Existing host
+firewall policy remains unmanaged. This supersedes the filtering requirements
+and firewall ordering in the 2026-12-15 entries; their other decisions stand.
+Without a firewall gate, preparation and authenticated readiness happen on
+loopback before LAN publication, and disable removes LAN bindings first.
+Rejected: retaining per-key IP filtering (Ben removed the requirement; the
+qualified image does not implement it); replacing it with Windows Firewall
+plus scoped keys (Ben explicitly declined firewall filtering too); binding all
+interfaces (unnecessary for same-LAN use and contrary to L2).
+Reversibility: cheap before LAN implementation. Restoring filtering later needs
+an explicit contract amendment and verified enforcement; this change modifies
+no existing host firewall rule or profile.
+
 ### 2026-12-15 — Gateway access from BSTYLE: scoped keys need Postgres (#101)
 Context: #101 wants a scoped key per client for BSTYLE. The 2026-12-10 entry on
 the MCP tool called LiteLLM's scoped keys "expected to need a database the

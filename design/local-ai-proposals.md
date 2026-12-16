@@ -1,11 +1,13 @@
 # Local AI proposals outside LM1 — proposed
 
 Status: proposed on 2026-12-11. P2 was built on 2026-12-14 as S10 to S13 under
-its own contract, [local-command.md](local-command.md). The others are not
-accepted. These are scoped separately so that none of them grows inside the
+its own contract, [local-command.md](local-command.md). P6 is accepted and
+authorised under [gateway-lan-access.md](gateway-lan-access.md), including
+Ben's 2026-12-16 filtering amendment. The other proposals are not accepted.
+These are scoped separately so that none of them grows inside the
 [local model tool](local-model-tool.md). Each needs its own brief, or story,
 before it is sliced. Their issues are opened from `design/90-decisions.md`
-`## Open`. None of the others is authorised for implementation.
+`## Open`. None of the remaining proposals is authorised for implementation.
 
 ## Ownership
 
@@ -152,7 +154,7 @@ reach other machines, by design.
 **Scope:**
 - **Exposure:** the gateway is exposed on the LAN only, with a scoped key per
   client.
-- **Network:** a firewall rule limited to BSTYLE.
+- **Network:** governed by [the LAN contract, L2 and L5](gateway-lan-access.md#invariants).
 - **Endpoint:** Ollama itself stays on loopback.
 - **Security review:** what a stolen key could do, and how a key is revoked.
 
@@ -161,5 +163,5 @@ reach other machines, by design.
 - exposing Ollama directly;
 - any internet exposure.
 
-**Needs:** Ben's approval for the network change. It is a permanent
-workstation configuration change.
+**Authorization and implementation contract:**
+[gateway-lan-access.md](gateway-lan-access.md).

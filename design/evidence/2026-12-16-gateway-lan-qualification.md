@@ -1,7 +1,12 @@
 # Issue #101 gateway LAN prerequisite qualification
 
-Result: **BLOCKED**. This records prerequisite checks for
-[the accepted design](../gateway-lan-access.md), not completion of LAN access.
+Historical result: **BLOCKED under the original contract**. Ben subsequently
+removed both IP and firewall filtering on 2026-12-16; the superseding decision
+is recorded in [the decision log](../90-decisions.md) and
+[the amended contract](../gateway-lan-access.md). The IP failure and host
+firewall/profile observations below no longer block that amended contract.
+They are retained as measured evidence, not current filtering requirements.
+This report records prerequisite checks, not completion of LAN access.
 Ben assigned implementation from the private handoff on 2026-12-16. The
 handoff's personal source material is not reproduced here.
 
@@ -61,8 +66,8 @@ establishes what source address a BSTYLE request will expose to LiteLLM.
 Inspection inside the pinned image also found no `allowed_ips` field on
 `GenerateKeyRequest`; its Pydantic model ignores extra fields. The available
 `general_settings.allowed_ips` filter is global and the startup code rejects it
-without an Enterprise license. Neither property implements L3's per-key address
-restriction. No license was installed or changed.
+without an Enterprise license. Neither property implemented the original L3's
+per-key address restriction. No license was installed or changed.
 
 ## Host preflight
 
@@ -83,24 +88,28 @@ Read-only inspection on BEAST found:
 No network profile, firewall profile, existing rule, live gateway configuration
 or BSTYLE model inventory was changed.
 
-## Decision required and remaining acceptance
+## Historical blocker and superseding decision
 
-L3 requires per-key address filtering. The handoff specifically requires this
-capability discrepancy to be resolved before deployment. The pending user
-decision is whether to amend L3 and the security review to use Windows Firewall
+The original L3 required per-key address filtering. The handoff required this
+capability discrepancy to be resolved before deployment. The user
+decision was whether to amend L3 and the security review to use Windows Firewall
 for BSTYLE address filtering while LiteLLM enforces scoped keys and routes, or
 retain per-key filtering and choose a gateway solution that implements it.
-The contract has not been amended and the dependent LAN implementation has not
-been claimed complete.
+Ben chose neither: both IP and firewall filtering are removed for internal LAN
+use. The amended contract is the implementation authority; the original
+private handoff's filtering instructions are superseded by that decision.
 
-Even if the firewall alternative is accepted, activation still needs verified
-Private-profile firewall enforcement, address reservations and assessment of
-conflicting existing rules before any LAN publication. This experiment supplies
-no authorization to change unrelated host rules or profiles.
+The harness at the recorded revision still checks the original IP requirement
+and returns exit 2. It must be updated and rerun against the amended contract
+before claiming a current qualification pass. Private-profile firewall
+enforcement, client address reservations and second-host denial by address are
+no longer acceptance gates. Existing firewall policy is not changed.
+
+## Remaining acceptance
 
 Not run: production overlay/operator implementation and its recovery tests;
 real local BEAST alias and CPU/device verification; real backend cloud/off-host
-refusal; BSTYLE source-address and six-alias acceptance; WebUI login and chat;
-second-host denial; real-client revocation; rollback of an activated deployment;
+refusal; BSTYLE six-alias acceptance; WebUI login and chat;
+real-client revocation; rollback of an activated deployment;
 BSTYLE inventory and conditional model removal. No deployment revision is
 reported, and no BSTYLE model was removed.
