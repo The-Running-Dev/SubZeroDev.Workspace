@@ -154,7 +154,7 @@ Routing decides *which* model does a job. This decides whether a model should be
 Two distinctions that are easy to get wrong:
 
 - **The mechanical half of a task is red; the judgement half is not.** Opening an issue is an API call, but deciding what warrants one is not. Writing a PR description is a template, but which merge convention governs is not. Do not classify a whole command by its cheapest step.
-- **Do not report a cost you did not measure.** A model is not given its own token counts or elapsed time, so any figure it states about its own run is an estimate presented as a measurement. `tools/Measure-Session.ps1` reads the real per-call usage from the session transcript. Use it, or say nothing. It measures **Claude Code sessions only** — Codex writes a different schema this has no reader for, and Copilot records no token usage at all. Under either, *say nothing* is the whole instruction.
+- **Do not report a cost you did not measure.** A model is not given its own token counts or elapsed time, so any figure it states about its own run is an estimate presented as a measurement. The kit's `tools/measure-session.ts` reads the real per-call usage from the session transcript. Use it, or say nothing. It measures **Claude Code sessions**, and a **Codex session only when given its one transcript file** (`--transcript-path`) — it cannot find Codex sessions by directory. Copilot records no token usage at all. Under Copilot, or Codex without a transcript file, *say nothing* is the whole instruction.
 
 ## Hard rules
 

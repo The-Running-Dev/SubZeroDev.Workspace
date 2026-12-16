@@ -2,9 +2,11 @@
 
 Status: proposed on 2026-12-11; not yet accepted by Ben. Two methods are defined
 here: LM2 chooses the model for the [local model tool](local-model-tool.md),
-and LM3 measures whether using that tool saves any Sonnet use. Neither has been
-run. LM2 can run on the models already installed; adding `qwen2.5-coder:14b`,
-about 9 GB, is optional and needs Ben's authorisation. LM3 needs a disposable
+and LM3 measures whether using that tool saves any Sonnet use. LM2 was run on
+the CPU by S9 and named no default model
+([decision](90-decisions.md), 2026-12-14; [evidence](evidence/2026-12-13-lm2-cpu.md));
+`qwen2.5-coder:14b`, about 9 GB, was not measured, and adding it needs Ben's
+authorisation. LM3 has not been run. LM3 needs a disposable
 prototype of the tool or LM1 itself; either needs Ben's authorisation. The
 method, the fixtures, the rubrics and the eligibility thresholds are fixed
 before any run, so that results cannot shape them. The order in which this
