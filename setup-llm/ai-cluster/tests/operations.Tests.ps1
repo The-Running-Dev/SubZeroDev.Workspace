@@ -30,6 +30,36 @@ Describe 'Operational controls and diagnostics scripts' {
     }
 }
 
+Describe 'LAN gateway posture' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '../scripts/LanGateway.ps1')
+    }
+
+    It 'requires exact bindings for both listeners when LAN mode is active' {
+        $bindings = @{
+            gateway = @('127.0.0.1:4000:4000/tcp', '192.0.2.10:4000:4000/tcp')
+            'open-webui' = @('127.0.0.1:3001:8080/tcp', '192.0.2.10:3001:8080/tcp')
+            'lan-db' = @()
+        }
+        { Assert-LanBindings $bindings '192.0.2.10' '4000' -RequireBoth } | Should -Not -Throw
+        $bindings.gateway[1] = '0.0.0.0:4000:4000/tcp'
+        { Assert-LanBindings $bindings '192.0.2.10' '4000' -RequireBoth } | Should -Throw '*UnexpectedBindings*'
+        $bindings.gateway[1] = '192.0.2.10:4000:4000/tcp'
+        $bindings['lan-db'] = @('127.0.0.1:5432:5432/tcp')
+        { Assert-LanBindings $bindings '192.0.2.10' '4000' -RequireBoth } | Should -Throw '*UnexpectedBindings*'
+    }
+
+    It 'requires sign-in and disabled sign-up' {
+        Mock Invoke-LanHttp -ParameterFilter { $Path -eq '/api/config' } {
+            @{ Status = 200; Data = @{ features = @{ auth = $true; enable_signup = $false } } }
+        }
+        Mock Invoke-LanHttp -ParameterFilter { $Path -eq '/api/models' } { @{ Status = 403 } }
+        { Assert-LanWebUi 'http://127.0.0.1:3001' } | Should -Not -Throw
+        Mock Invoke-LanHttp -ParameterFilter { $Path -eq '/api/models' } { @{ Status = 200 } }
+        { Assert-LanWebUi 'http://127.0.0.1:3001' } | Should -Throw '*WebUiPostureInvalid*'
+    }
+}
+
 Describe 'Ollama setup .env handling' {
     BeforeAll {
         . (Join-Path $PSScriptRoot '../scripts/OllamaSetup.ps1')

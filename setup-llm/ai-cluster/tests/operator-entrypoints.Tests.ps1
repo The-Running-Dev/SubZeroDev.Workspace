@@ -38,7 +38,7 @@ Describe 'setup-ai-cluster.ps1 -Ollama' {
             $bin = Join-Path $root 'bin'
             New-Item -ItemType Directory -Path $bin, (Join-Path $root 'scripts'), (Join-Path $root 'ai-cluster/scripts'), (Join-Path $root 'ai-cluster/config') | Out-Null
             Copy-Item (Join-Path $script:sourceRoot 'scripts/setup-ai-cluster.ps1') (Join-Path $root 'scripts')
-            foreach ($file in 'compose.yaml', '.env.example', 'config/local-inference.example.json', 'scripts/OllamaProbe.ps1', 'scripts/OllamaSetup.ps1', 'scripts/ComposeEnv.ps1', 'scripts/OpenWebUiPosture.ps1') {
+            foreach ($file in 'compose.yaml', '.env.example', 'config/local-inference.example.json', 'scripts/OllamaProbe.ps1', 'scripts/OllamaSetup.ps1', 'scripts/ComposeEnv.ps1', 'scripts/OpenWebUiPosture.ps1', 'scripts/LanGateway.ps1') {
                 Copy-Item (Join-Path $script:sourceRoot "ai-cluster/$file") (Join-Path $root "ai-cluster/$file")
             }
 

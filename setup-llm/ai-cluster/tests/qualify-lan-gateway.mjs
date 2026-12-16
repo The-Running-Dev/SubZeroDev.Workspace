@@ -73,7 +73,7 @@ const compose = (...args) => docker(['compose', '-p', project, '-f', join(root, 
 
 write('private.env', `LITELLM_MASTER_KEY=${master}\nDATABASE_URL=postgresql://qualification:${password}@database:5432/qualification\nPOSTGRES_PASSWORD=${password}\n`);
 write('config.yaml', `model_list:
-${aliases.map(name => `  - model_name: ${name}
+${[...aliases, 'outside-scope'].map(name => `  - model_name: ${name}
     litellm_params:
       model: openai/${name === 'embeddings' ? 'local-embeddings' : 'local-coding'}
       api_base: http://${name === 'embeddings' ? 'embeddings' : 'coding'}:8080/v1
@@ -101,6 +101,12 @@ write('compose.yaml', `services:
   gateway:
     image: ${images.gateway}
     env_file: private.env
+    environment:
+      DISABLE_ADMIN_UI: "true"
+      NO_DOCS: "true"
+      NO_OPENAPI: "true"
+      LITELLM_UI_PATH: /app/.venv/lib/python3.13/site-packages/litellm/proxy/_experimental/out
+    tmpfs: ['/app/.venv/lib/python3.13/site-packages/litellm/proxy/_experimental/out:ro']
     command: ['--config', '/app/qualification.yaml', '--port', '4000', '--num_workers', '1']
     ports: ['127.0.0.1::4000']
     volumes: ['./config.yaml:/app/qualification.yaml:ro']
@@ -142,7 +148,7 @@ try {
         res.on('end', () => {
           let data = {};
           try { data = JSON.parse(text); } catch { /* Status still recorded. */ }
-          resolve({ status: res.statusCode, data });
+          resolve({ status: res.statusCode, data, text });
         });
       });
       req.setTimeout(15000, () => req.destroy(new Error('Request timed out.')));
@@ -173,37 +179,60 @@ try {
   const models = await request('/v1/models', key);
   const actual = (models.data.data ?? []).map(item => item.id).sort();
   check('six-aliases', models.status === 200 && JSON.stringify(actual) === JSON.stringify([...aliases].sort()), { aliases: actual });
-  const constrained = await request('/key/generate', master, { key_alias: 'ip-denial', models: aliases,
-    allowed_routes: routes, allowed_ips: ['203.0.113.254'] });
-  if (constrained.status !== 200 || typeof constrained.data.key !== 'string') throw new Error('IP probe key generation failed.');
-  const ipProbe = await request('/v1/models', constrained.data.key);
-  check('per-key-ip-filter', [401, 403].includes(ipProbe.status), {
-    status: ipProbe.status, configuredAllowedIp: '203.0.113.254', returnedAllowedIps: constrained.data.allowed_ips ?? null,
-  });
+  const restricted = await request('/key/generate', master, { key_alias: 'models-only',
+    models: aliases, allowed_routes: ['/v1/models'] });
+  if (restricted.status !== 200 || typeof restricted.data.key !== 'string') throw new Error('Route probe key generation failed.');
+  const restrictedModels = await request('/v1/models', restricted.data.key);
+  const restrictedChat = await request('/v1/chat/completions', restricted.data.key,
+    { model: 'coding', messages: [{ role: 'user', content: 'synthetic' }] });
+  check('per-key-route-limit', restrictedModels.status === 200 && [401, 403].includes(restrictedChat.status),
+    { allowedStatus: restrictedModels.status, deniedStatus: restrictedChat.status });
+  const docs = {};
+  for (const path of ['/swagger', '/openapi.json', '/redoc']) docs[path] = (await request(path)).status;
+  const rootPage = await request('/');
+  const rootHasDocs = /swagger-ui|redoc/i.test(rootPage.text);
+  check('api-documentation-disabled', !rootHasDocs && Object.values(docs).every(status => status === 404),
+    { statuses: docs, rootHasDocs });
+  const uiPaths = ['/ui/', '/ui/login', '/_next/', '/litellm-asset-prefix/_next/'];
+  const ui = await Promise.all(uiPaths.map(path => request(path)));
+  const sso = await request('/sso/key/generate');
+  check('admin-ui-disabled', ui.every(result => result.status === 404) &&
+    /<title>Admin UI Disabled<\/title>/i.test(sso.text), { staticStatuses: ui.map(result => result.status), ssoStatus: sso.status });
   const chat = await request('/v1/chat/completions', key, { model: 'coding', messages: [{ role: 'user', content: canary }], max_tokens: 32 });
   check('synthetic-chat', chat.status === 200 && !!chat.data.choices?.[0]?.message?.content, { status: chat.status });
   const embedding = await request('/v1/embeddings', key, { model: 'embeddings', input: canary });
   const vector = embedding.data.data?.[0]?.embedding;
   check('synthetic-embeddings', embedding.status === 200 && Array.isArray(vector) && vector.length === 8 && vector.every(Number.isFinite),
     { status: embedding.status, dimensions: vector?.length ?? 0 });
-  const denied = await request('/v1/chat/completions', key, { model: 'cloud-alias', messages: [{ role: 'user', content: 'synthetic' }] });
+  const denied = await request('/v1/chat/completions', key, { model: 'outside-scope', messages: [{ role: 'user', content: 'synthetic' }] });
   check('unlisted-model-denied', [401, 403].includes(denied.status), { status: denied.status });
-  const revokedAt = Date.now();
-  const blocked = await request('/key/block', master, { key });
-  let rejection;
-  for (let n = 0; n < 10; n++) {
-    const r = await request('/v1/models', key);
-    if ([401, 403].includes(r.status)) { rejection = { status: r.status, elapsedMs: Date.now() - revokedAt }; break; }
-    await sleep(1000);
+  const chosenKey = `sk-${randomBytes(32).toString('hex')}`;
+  const chosen = await request('/key/generate', master, { key: chosenKey, key_alias: 'qualification-delete',
+    models: aliases, allowed_routes: routes });
+  check('chosen-service-key', chosen.status === 200 && chosen.data.key === chosenKey &&
+    (await request('/v1/models', chosenKey)).status === 200, { status: chosen.status });
+  for (const [action, label, secret] of [['block', 'qualification', key], ['delete', 'qualification-delete', chosenKey]]) {
+    const listed = await request(`/key/list?return_full_object=true&key_alias=${label}`, master);
+    const entry = listed.data.keys?.find(item => item.key_alias === label);
+    const hasSafeIdentifier = !!entry?.token && entry.token !== secret && !!entry.created_at;
+    check(`list-${action}-label`, listed.status === 200 && hasSafeIdentifier, { status: listed.status });
+    const revokedAt = Date.now();
+    const revoked = hasSafeIdentifier && await request(`/key/${action}`, master,
+      action === 'block' ? { key: entry.token } : { keys: [entry.token] });
+    let rejection;
+    for (let n = 0; n < 10; n++) {
+      const r = await request('/v1/models', secret);
+      if (r.status === 401) { rejection = { status: r.status, elapsedMs: Date.now() - revokedAt }; break; }
+      await sleep(1000);
+    }
+    const after = docker(['inspect', '--format', '{{.State.StartedAt}}', gateway]).trim();
+    check(`${action}-without-restart`, revoked?.status === 200 && !!rejection && rejection.elapsedMs < 10000 && before === after,
+      { ...rejection, mutationStatus: revoked?.status, unchangedStart: before === after });
   }
-  const after = docker(['inspect', '--format', '{{.State.StartedAt}}', gateway]).trim();
-  check('revocation-without-restart', blocked.status === 200 && !!rejection && rejection.elapsedMs < 10000 && before === after,
-    { ...rejection, unchangedStart: before === after });
   const dump = docker(['exec', database, 'pg_dump', '-U', 'qualification', '--inserts', 'qualification']);
   const logs = compose('logs', '--no-color');
   check('content-canary-absent', !dump.includes(canary) && !logs.includes(canary),
     { databaseContains: dump.includes(canary), logsContain: logs.includes(canary) });
-  report.observedSourceAddresses = [...new Set([...logs.matchAll(/([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+):[0-9]+ - "(?:GET|POST)/g)].map(match => match[1]))];
   report.qualified = report.checks.every(item => item.passed);
   process.exitCode = report.qualified ? 0 : 2;
 } catch {

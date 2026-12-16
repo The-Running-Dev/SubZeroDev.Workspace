@@ -108,6 +108,7 @@ if ($null -ne $envMap) {
 
 # Open WebUI posture: .env and compose.yaml, then the running container. Read-only.
 . (Join-Path $clusterRoot 'scripts/OpenWebUiPosture.ps1')
+. (Join-Path $clusterRoot 'scripts/OllamaProbe.ps1')
 $composeText = if (Test-Path -LiteralPath $composeFile -PathType Leaf) { Get-Content -LiteralPath $composeFile -Raw } else { $null }
 foreach ($finding in @(Get-OpenWebUiConfigFinding -EnvMap $envMap -ComposeText $composeText)) {
     Add-Check -Name $finding.name -Status $finding.status -Message $finding.message
@@ -117,8 +118,18 @@ if (-not $dockerReachable) {
     Add-Check -Name 'open-webui-live' -Status 'skipped' -Message 'Docker engine not reachable, so the running Open WebUI was not checked.'
 }
 else {
-    try { $liveFindings = @(Get-OpenWebUiLiveFinding -Container (Get-OpenWebUiContainer)) }
-    catch { $liveFindings = @([ordered]@{ name = 'open-webui-live'; status = 'warning'; message = "Could not read the Open WebUI container: $($_.Exception.Message)" }) }
+    . (Join-Path $clusterRoot 'scripts/LanGateway.ps1')
+    $lanPosture = $null
+    try { $lanPosture = Get-LanDoctorFindings (Get-LanContainers) $envMap }
+    catch { Add-Check -Name 'gateway-lan-posture' -Status 'error' -Message $_.Exception.Message }
+    if ($lanPosture) {
+        Add-Check -Name $lanPosture.name -Status $lanPosture.status -Message $lanPosture.message
+    }
+    $liveFindings = @()
+    if ($lanPosture -and -not $lanPosture.prepared) {
+        try { $liveFindings = @(Get-OpenWebUiLiveFinding -Container (Get-OpenWebUiContainer)) }
+        catch { $liveFindings = @([ordered]@{ name = 'open-webui-live'; status = 'warning'; message = "Could not read the Open WebUI container: $($_.Exception.Message)" }) }
+    }
     foreach ($finding in $liveFindings) {
         Add-Check -Name $finding.name -Status $finding.status -Message $finding.message
     }
@@ -126,7 +137,6 @@ else {
 
 # vision and multimodal on a text-only model must show here, not answer without the image.
 if ($null -ne $envMap) {
-    . (Join-Path $clusterRoot 'scripts/OllamaProbe.ps1')
     . (Join-Path $clusterRoot 'scripts/OllamaSetup.ps1')
     $ollamaUrl = Get-OllamaBaseUrl -Setting $env:OLLAMA_HOST
 

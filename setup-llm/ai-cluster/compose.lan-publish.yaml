@@ -1,0 +1,7 @@
+services:
+  gateway:
+    ports:
+      - "${LAN_BEAST_ADDRESS:?Set by the LAN operator}:${GATEWAY_BIND_PORT:-4000}:4000"
+  open-webui:
+    ports:
+      - "${LAN_BEAST_ADDRESS:?Set by the LAN operator}:3001:8080"

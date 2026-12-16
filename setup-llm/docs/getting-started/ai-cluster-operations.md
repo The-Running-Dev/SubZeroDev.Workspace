@@ -109,6 +109,43 @@ pwsh -File setup-llm/ai-cluster/scripts/Test-OllamaRuntime.ps1 -Force -Model gem
 pwsh -File setup-llm/scripts/doctor-ai-cluster.ps1 -RunContracts
 ```
 
+## Opt in to LAN access on BEAST
+
+Run the LAN operator from the checkout that owns the existing `ai-cluster`
+Compose project. Set the six local alias routes to BEAST's native Ollama in
+`.env` and create the first Open WebUI account while the UI is still on
+loopback. LAN mode requires sign-in and disables sign-up.
+
+```powershell
+pwsh -File setup-llm/scripts/Invoke-AiClusterLan.ps1 -Action Enable -BeastAddress 192.168.1.50
+pwsh -File setup-llm/scripts/Invoke-AiClusterLan.ps1 -Action Enable -BeastAddress 192.168.1.50 -Apply
+```
+
+The first command prints the plan. Applying it checks the local Ollama models,
+starts the key database and services on loopback, and tests scoped inference
+before opening the gateway and Open WebUI on the specified LAN address. The
+default ports are 4000 for the OpenAI-compatible gateway and 3001 for Open WebUI.
+Run `doctor-ai-cluster.ps1` to check the live bindings, database and UI posture.
+
+Issue a separate key for each API client from the local operator terminal. Copy
+the secret directly into the client's local credential store. List shows labels,
+state and creation time. Revoke defaults to block. Use `-Revocation Delete` to
+delete the key. Run issuance outside PowerShell transcription.
+
+```powershell
+pwsh -File setup-llm/scripts/Invoke-AiClusterLan.ps1 -Action Issue -Label bstyle
+pwsh -File setup-llm/scripts/Invoke-AiClusterLan.ps1 -Action List
+pwsh -File setup-llm/scripts/Invoke-AiClusterLan.ps1 -Action Revoke -Label bstyle
+```
+
+Use the gateway and WebUI over a trusted internal LAN. Both listeners use HTTP.
+The gateway relies on scoped bearer keys, and Open WebUI uses its own login.
+
+To roll back, run `-Action Disable -Apply`. Both LAN listeners stop before the
+default loopback configuration is restored. The key database stops and its
+volume is retained for a future enable operation. For immediate containment,
+stop the gateway and Open WebUI containers in the owning Compose project.
+
 ## Shutdown
 
 Stop host-native providers:

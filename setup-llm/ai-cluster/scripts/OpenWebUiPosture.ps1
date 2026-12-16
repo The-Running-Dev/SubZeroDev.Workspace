@@ -164,7 +164,7 @@ function Get-OpenWebUiContainer {
     # Reads the running Open WebUI container, or returns $null when there is none. Only
     # docker ps and docker inspect, and inspect is filtered to WEBUI_AUTH so no other
     # variable (the secret key among them) reaches this process.
-    $row = @(& docker ps --filter 'label=com.docker.compose.service=open-webui' --format '{{.Names}}|{{.Status}}|{{.Ports}}')
+    $row = @(& docker ps --filter 'label=com.docker.compose.project=ai-cluster' --filter 'label=com.docker.compose.service=open-webui' --format '{{.Names}}|{{.Status}}|{{.Ports}}')
     if ($LASTEXITCODE -ne 0) { throw 'docker ps failed.' }
     if ($row.Count -eq 0 -or [string]::IsNullOrWhiteSpace($row[0])) { return $null }
 

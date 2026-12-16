@@ -1,12 +1,13 @@
 # Issue #101 gateway LAN prerequisite qualification
 
-Historical result: **BLOCKED under the original contract**. Ben subsequently
+Current result for the amended contract: **18/18 prerequisite checks passed**.
+The historical result was blocked under the original contract. Ben subsequently
 removed both IP and firewall filtering on 2026-12-16; the superseding decision
 is recorded in [the decision log](../90-decisions.md) and
 [the amended contract](../gateway-lan-access.md). The IP failure and host
 firewall/profile observations below no longer block that amended contract.
 They are retained as measured evidence, not current filtering requirements.
-This report records prerequisite checks, not completion of LAN access.
+This report records prerequisite checks and isolated operator verification.
 Ben assigned implementation from the private handoff on 2026-12-16. The
 handoff's personal source material is not reproduced here.
 
@@ -28,7 +29,25 @@ and is not included in the default CI test selection.
 All three images are pinned by digest in the harness. The LiteLLM image is the
 immutable image used by the existing gateway; its installed version was checked
 as 1.113.1. PostgreSQL was qualified at 17.7-alpine. These are qualification
-pins, not changes to the production Compose configuration.
+pins also used by the opt-in LAN layer.
+
+## Amended contract run
+
+The manual harness completed with exit 0 and stopped all of its containers.
+Missing and invalid keys returned HTTP 401. A scoped key received HTTP 403
+from key management, and a models-only key received HTTP 403 on chat. A
+configured model outside the client key's scope also returned HTTP 403.
+The standard scoped key listed all six aliases and completed synthetic chat
+and an eight-dimensional embedding. The generated key had no expiry.
+
+The admin UI static paths and API documentation paths returned HTTP 404.
+The SSO endpoint returned HTTP 200 with the gateway's disabled-status page.
+Listing keys returned the labels and metadata needed by the operator. Blocking
+and deleting separate keys returned HTTP 401 after 56 ms and 69 ms respectively,
+with an unchanged gateway start timestamp in both tests. The synthetic content
+canary was absent from the database dump and gateway logs.
+
+## Historical filtering experiment
 
 The repository harness run on BEAST produced 11 passing checks and one failed
 check. A second repository-harness run reproduced the same results, measured
@@ -99,17 +118,32 @@ Ben chose neither: both IP and firewall filtering are removed for internal LAN
 use. The amended contract is the implementation authority; the original
 private handoff's filtering instructions are superseded by that decision.
 
-The harness at the recorded revision still checks the original IP requirement
-and returns exit 2. It must be updated and rerun against the amended contract
-before claiming a current qualification pass. Private-profile firewall
-enforcement, client address reservations and second-host denial by address are
-no longer acceptance gates. Existing firewall policy is not changed.
+Private-profile firewall enforcement, client address reservations and
+second-host denial by address are outside the amended acceptance criteria.
+
+## Isolated operator verification on BEAST
+
+The operator used the same Compose overlays with an isolated project and
+alternate published ports. The first run left the gateway and Open WebUI on
+loopback when chat returned no content. With the larger readiness response
+budget and a valid PNG fixture, the gateway served all six aliases against
+BEAST's native Ollama before publishing. The WebUI required sign-in and
+disabled sign-up.
+
+| Check | Observation |
+| --- | --- |
+| LAN bindings | BEAST reached its own LAN address on gateway port 44000 and WebUI port 43001. TCP connections to Ollama port 11434 and PostgreSQL port 5432 failed. |
+| Gateway coding | HTTP 200, synthetic answer `42`, request `chatcmpl-5c22dbdf-bd65-41b9-9b59-37cf602fc2dc`. |
+| WebUI login and chat | HTTP 200 through a signed-in session and the UI's scoped key, synthetic answer `43`, request `chatcmpl-d9284bfe-0c52-40d2-b8ad-b4896bf94ab6`. |
+| Runtime attribution | The BEAST Ollama log recorded both chats at 17:30:19–20 UTC. Ollama reported GPU placement for `gemma4:e4b` and `embeddinggemma:latest`. |
+| Off-scope model | HTTP 403 for an alias omitted from the disposable key. |
+| Repeat enable | The gateway start timestamp stayed unchanged. |
+| Block from the operator | The disposable client key returned HTTP 401 after 1,364 ms including command startup. The gateway start timestamp stayed unchanged. |
+| Disable and repeat | Both LAN ports closed. The operator restored loopback, stopped Postgres, retained its volume, and reported default mode on the second disable. |
+| Route preflight | Deliberate off-host and cloud configurations were rejected without changing the environment file. |
 
 ## Remaining acceptance
 
-Not run: production overlay/operator implementation and its recovery tests;
-real local BEAST alias and CPU/device verification; real backend cloud/off-host
-refusal; BSTYLE six-alias acceptance; WebUI login and chat;
-real-client revocation; rollback of an activated deployment;
-BSTYLE inventory and conditional model removal. No deployment revision is
-reported, and no BSTYLE model was removed.
+The production Compose project still belongs to the separate worktree.
+Production activation, BSTYLE acceptance, and the gated laptop inventory and
+model removal checks remain open.

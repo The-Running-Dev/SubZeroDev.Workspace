@@ -1,0 +1,57 @@
+services:
+  lan-db:
+    image: postgres:17.7-alpine@sha256:bb377b7239d2774ac8cc76f481596ce96c5a6b5e9d141f6d0a0ee371a6e7c0f2
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_DB: litellm
+      POSTGRES_PASSWORD: ${LAN_DB_PASSWORD:?Set by the LAN operator}
+    healthcheck:
+      test: [CMD, pg_isready, -U, litellm, -d, litellm]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    networks: [ai-cluster-net]
+    volumes: [lan-keys:/var/lib/postgresql/data]
+    restart: unless-stopped
+
+  gateway:
+    image: ghcr.io/berriai/litellm@sha256:e66ca4822ce39747f4e27137370bc426d49432d5f0097ea23dfc4aafa4980aab
+    labels:
+      dev.subzerodev.lan-config: ${LAN_CONFIG_HASH:?Set by the LAN operator}
+    command: [--config, /app/config/litellm-lan.yaml, --port, "4000", --num_workers, "1"]
+    env_file: !reset []
+    environment:
+      DATABASE_URL: postgresql://litellm:${LAN_DB_PASSWORD:?Set by the LAN operator}@lan-db:5432/litellm
+      DISABLE_ADMIN_UI: "true"
+      NO_DOCS: "true"
+      NO_OPENAPI: "true"
+      LOCAL_CODING_MODEL: ${LAN_CODING_MODEL:?Set by the LAN operator}
+      LOCAL_GENERAL_MODEL: ${LAN_GENERAL_MODEL:?Set by the LAN operator}
+      LOCAL_VISION_MODEL: ${LAN_VISION_MODEL:?Set by the LAN operator}
+      LOCAL_MULTIMODAL_MODEL: ${LAN_MULTIMODAL_MODEL:?Set by the LAN operator}
+      LOCAL_FAST_MODEL: ${LAN_FAST_MODEL:?Set by the LAN operator}
+      LOCAL_EMBEDDINGS_MODEL: ${LAN_EMBEDDINGS_MODEL:?Set by the LAN operator}
+      LITELLM_UI_PATH: /app/.venv/lib/python3.13/site-packages/litellm/proxy/_experimental/out
+    # This pinned image still mounts its static UI when DISABLE_ADMIN_UI is set.
+    tmpfs:
+      - /app/.venv/lib/python3.13/site-packages/litellm/proxy/_experimental/out:ro
+    volumes:
+      - ./config/litellm-lan.yaml:/app/config/litellm-lan.yaml:ro
+      - ./config/litellm-lan-settings.yaml:/app/config/litellm-lan-settings.yaml:ro
+    depends_on: !override
+      lan-db:
+        condition: service_healthy
+
+  open-webui:
+    environment:
+      WEBUI_AUTH: "true"
+      ENABLE_SIGNUP: "false"
+      ENABLE_PERSISTENT_CONFIG: "false"
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_OPENAI_API: "true"
+      ENABLE_DIRECT_CONNECTIONS: "false"
+      DEFAULT_USER_ROLE: pending
+      OPENAI_API_KEY: ${LAN_WEBUI_KEY:?Set by the LAN operator}
+
+volumes:
+  lan-keys:
