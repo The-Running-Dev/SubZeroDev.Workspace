@@ -1,10 +1,11 @@
 # Local AI proposals outside LM1 — proposed
 
-Status: proposed on 2026-12-11, not accepted. These are scoped separately so
-that none of them grows inside the [local model tool](local-model-tool.md).
-Each needs its own brief, or story, before it is sliced. `/track` opens their
-issues from `design/90-decisions.md` `## Open`. None of them is authorised
-for implementation.
+Status: proposed on 2026-12-11. P2 was built on 2026-12-14 as S10 to S13 under
+its own contract, [local-command.md](local-command.md). The others are not
+accepted. These are scoped separately so that none of them grows inside the
+[local model tool](local-model-tool.md). Each needs its own brief, or story,
+before it is sliced. Their issues are opened from `design/90-decisions.md`
+`## Open`. None of the others is authorised for implementation.
 
 ## Ownership
 

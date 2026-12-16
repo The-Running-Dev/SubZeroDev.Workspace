@@ -422,8 +422,9 @@ Each item below is checked by the slice that names it. It is not assumed.
 - That Node 22.18's permission model runs a type-stripped `.ts` entry point
   with read access to that file and `setup-llm/node_modules` alone (LM1.2).
 - That a dedicated agent with `proxyEnv: {}` sends nothing to a proxy under
-  `NODE_USE_ENV_PROXY=1` and `--use-env-proxy` on Node 22.18 and 24, as it
-  does on 26 (LM1.2, in CI).
+  `NODE_USE_ENV_PROXY=1` on Node 22.18 and 24, as it does on 26, and under
+  `--use-env-proxy` on the versions that know that flag, which 22.18 does not
+  (LM1.2, in CI).
 - That `:local` works for a model configured without a tag, once the server
   adds `:latest` (LM1.2). Only `qwen3.5:9b:local` was tried.
 - That Ollama stops generating when the server closes the connection on
