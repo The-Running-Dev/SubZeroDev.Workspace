@@ -73,7 +73,7 @@ The setup script installs and configures:
 | **Command-line prerequisites** | Node.js, selected clients, GitHub CLI, act, and uv | Platform package manager | Yes |
 | **Graphify** | Repository knowledge graph indexing | Claude Code, Codex | Yes |
 | **Claude Memory** | Persistent memory system (claude-mem) | Claude Code, Codex | Yes |
-| **GitHub MCP** | GitHub API access via Docker | Claude Code, Codex | Yes |
+| **GitHub MCP** | GitHub API access via one shared Docker container | Claude Code, Codex | Yes |
 | **Playwright MCP** | Browser automation | Claude Code, Codex | Yes |
 | **Context7 MCP** | Documentation and library context retrieval | Claude Code, Codex | Optional |
 | **Docker MCP** | Docker control and inspection | Claude Code, Codex | Optional |
@@ -107,6 +107,7 @@ After successful execution:
   - **Codex:** Local MCP registrations
 - Environment variables set in `.env`:
   - `GITHUB_PERSONAL_ACCESS_TOKEN` (read from `$EnvFile`)
+  - `GITHUB_MCP_TOKEN` (user environment variable copied from that token; clients send it to the shared GitHub MCP container)
   - `FILESYSTEM_ALLOWED_ROOT` (if Filesystem MCP enabled)
 
 ### 3.5 Post-Installation Steps

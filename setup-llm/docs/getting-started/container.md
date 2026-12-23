@@ -42,11 +42,12 @@ docker run --rm -it \
 
 ## Enable Docker-Based Integrations
 
-GitHub MCP launches another container, so it requires access to the host Docker engine. Mount the Docker socket and the git-ignored token file when you deliberately want that access:
+GitHub MCP starts another container, so it requires access to the host Docker engine. Mount the Docker socket and the git-ignored token file when you deliberately want that access. Its server listens on the host's `127.0.0.1:8082`, so a client inside this container reaches it only with host networking, and needs `GITHUB_MCP_TOKEN` set:
 
 ```bash
 docker run --rm -it \
   -v /var/run/docker.sock:/var/run/docker.sock \
+  --network host \
   -v "$PWD/setup-llm/docker/.env:/opt/workspace/setup-llm/docker/.env:ro" \
   -v subzerodev-workspace-config:/root/.config \
   ghcr.io/the-running-dev/subzerodev-workspace:latest \

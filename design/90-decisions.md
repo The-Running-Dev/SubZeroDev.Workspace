@@ -1270,3 +1270,13 @@ custom coding model on upgrade; adding them to the Ollama profile, for the same
 reason; a LiteLLM pre-call hook with declared image support, a new component that
 trusts a declaration instead of the model.
 Reversibility: cheap.
+
+### 2026-12-23 — GitHub MCP runs as one shared local container
+Context: a stdio registration starts one container per open client session, so
+Docker filled with identical GitHub MCP containers.
+Chosen: one `http` mode container bound to loopback, holding no token. Clients
+send it `GITHUB_MCP_TOKEN`, a user environment variable copied from `.env`.
+Rejected: GitHub's hosted endpoint, which needs no container but moves the
+server off the machine; keeping stdio, which keeps the token in `.env` only and
+keeps one container per session.
+Reversibility: cheap.

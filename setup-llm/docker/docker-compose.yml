@@ -1,8 +1,11 @@
 services:
   github-mcp:
     image: ghcr.io/github/github-mcp-server:latest
-    stdin_open: true
+    container_name: github-mcp
+    command: ["http"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8082:8082"
     environment:
-      GITHUB_PERSONAL_ACCESS_TOKEN: ${GITHUB_PERSONAL_ACCESS_TOKEN:?Set GITHUB_PERSONAL_ACCESS_TOKEN in .env}
       GITHUB_READ_ONLY: ${GITHUB_READ_ONLY:-1}
       GITHUB_TOOLSETS: ${GITHUB_TOOLSETS:-context,repos,issues,pull_requests,actions}

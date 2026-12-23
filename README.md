@@ -195,6 +195,8 @@ GITHUB_READ_ONLY=1
 GITHUB_TOOLSETS=context,repos,issues,pull_requests,actions
 ```
 
+Every Codex and Claude Code session connects to one shared `github-mcp` container at `http://127.0.0.1:8082/mcp`, which restarts with Docker. Setup copies the token from `.env` into the `GITHUB_MCP_TOKEN` user environment variable, which clients send with each request and other programs running as you can read. On macOS and Linux, export that variable in your shell profile yourself. After changing the token, rerun setup and restart open clients.
+
 `setup-llm/docker/.env` is git-ignored. Start Docker Desktop on Windows/macOS or Docker Engine on Linux before running GitHub setup. To retry only GitHub MCP after supplying the token:
 
 ```powershell
